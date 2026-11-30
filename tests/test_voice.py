@@ -65,6 +65,7 @@ def voice_config(send_without_asking_from: float | None = None) -> VoiceConfig:
         which_agent_line="Welcher Agent dann?",
         no_agent_line="Welcher Agent?",
         no_summary_line="{agent} ist fertig.",
+        typed_prefix="[Sprache · {room}] ",
     )
 
 
@@ -334,7 +335,7 @@ def test_what_is_said_reaches_the_agent_only_after_the_spoken_yes(
     assert spoken_line(2)["texts"] == ["Gesendet an whisper."]
     # Its next answer is announced in that room.
     assert expected_reply(session_id) == ExpectedReply(
-        "whisper", "testraum", "starte die Tests", None
+        "whisper", "testraum", "[Sprache · testraum] starte die Tests", None
     )
     # The request is kept with the sentence as it was recognised, to compare with what was meant.
     [spoken] = client.get(f"/api/sessions/{session_id}/voice").json()
@@ -346,8 +347,12 @@ def test_what_is_said_reaches_the_agent_only_after_the_spoken_yes(
     assert (audio.status_code, audio.content) == (200, RECORDING)
     assert client.get("/api/voice/not-an-id/audio").status_code == 404
     assert client.get(f"/api/voice/{'0' * 32}/audio").status_code == 404
+    # Typed with the mark that it was spoken on an Echo, so the agent reads it as speech.
     for _ in range(50):
-        if "starte die Tests" in client.get(f"/api/sessions/{session_id}/text").json()["text"]:
+        if (
+            "[Sprache · testraum] starte die Tests"
+            in client.get(f"/api/sessions/{session_id}/text").json()["text"]
+        ):
             break
         time.sleep(0.1)
     else:
@@ -401,7 +406,7 @@ def test_every_line_for_a_routed_request_and_the_agents_answer_carry_its_route(
     assert spoken_line(2)["route"] == "orc"
     # The answer the hook announces later is a process of its own: the route travels with the room.
     assert expected_reply(session_id) == ExpectedReply(
-        "whisper", "testraum", "starte die Tests", "orc"
+        "whisper", "testraum", "[Sprache · testraum] starte die Tests", "orc"
     )
 
     config_file = tmp_path / "config" / "agent-orc" / "config.yaml"
@@ -422,7 +427,8 @@ def test_every_line_for_a_routed_request_and_the_agents_answer_carry_its_route(
             "type": "user",
             "uuid": "u1",
             "timestamp": "2026-10-07T10:00:01Z",
-            "message": {"content": "starte die Tests"},
+            # What Agent-Orc typed: the request with the mark that it was spoken on an Echo.
+            "message": {"content": "[Sprache · testraum] starte die Tests"},
         },
     )
     stop = {
@@ -699,7 +705,7 @@ def test_an_agent_at_work_says_so_and_what_was_said_waits_for_it(
     say(client, "ja")
     assert spoken_line(2)["texts"] == ["whisper arbeitet noch."]
     assert expected_reply(session_id) == ExpectedReply(
-        "whisper", "testraum", "starte die Tests", None
+        "whisper", "testraum", "[Sprache · testraum] starte die Tests", None
     )
 
 

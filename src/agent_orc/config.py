@@ -273,6 +273,10 @@ class VoiceConfig(StrictModel):
     no_agent_line: str
     # Spoken when an agent that was spoken to has finished without a paragraph for listening.
     no_summary_line: str
+    # Put in front of what is typed into the agent, so it knows the text was spoken on an Echo and
+    # comes through the speech recognition (misheard words; the answer is listened to); {room} is
+    # the Echo's room.
+    typed_prefix: str
 
 
 class PeersConfig(StrictModel):

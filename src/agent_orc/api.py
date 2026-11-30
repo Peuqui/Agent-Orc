@@ -2986,8 +2986,11 @@ def create_app(
             working = find_session(decision.agent.id)
             if working is not None and session_busy(working):
                 lines[Action.SEND] = config.voice.sent_busy_line
-            sessions.type_line(decision.agent.id, decision.text)
-            expect_reply(decision.agent.id, decision.agent.name, room, decision.text, route)
+            # The agent sees that this was spoken (see VoiceConfig.typed_prefix); the reply hook
+            # recognizes the request by exactly what was typed.
+            typed = config.voice.typed_prefix.format(room=room) + decision.text
+            sessions.type_line(decision.agent.id, typed)
+            expect_reply(decision.agent.id, decision.agent.name, room, typed, route)
         agent = decision.agent
         asked_id, asked_action = voice_asked.pop(room, (None, None))
         entry = new_entry(

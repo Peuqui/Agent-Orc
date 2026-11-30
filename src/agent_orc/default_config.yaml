@@ -195,6 +195,9 @@ dictation:
 #   which_agent_line: "Welcher Agent dann? Sag {wake} und den Namen."
 #   no_agent_line: "Ich weiß nicht, an welchen Agenten. Nenne den Namen zuerst."
 #   no_summary_line: "{agent} ist fertig."
+#   # Put in front of what is typed into the agent: it then knows the text was spoken on an Echo
+#   # (misheard words, an answer that is listened to). {room} is the Echo's room.
+#   typed_prefix: "[Sprache · {room}] "
 
 # Reading along in AI-Connect (the bridge between agent sessions) and writing to its agents as
 # the user, through AI-Connect's program for JSON lines; its tokens stay in AI-Connect's own files.
