@@ -117,6 +117,21 @@ def test_what_the_user_types_during_an_answer_is_shown_with_it(tmp_path: Path) -
     assert turns[1].interjections == []
 
 
+def test_a_queued_message_taken_as_a_request_without_dequeue_is_not_waiting(tmp_path: Path) -> None:
+    # Claude wrote "enqueue" and then the request itself, without "dequeue" (30.11.2026): the
+    # message was answered, the page showed it as waiting to be delivered.
+    entries = [
+        entry("user", "u1", "Frage"),
+        entry("assistant", "a2", [{"type": "text", "text": "Antwort."}]),
+        queue("enqueue", "q3", "Nächste Frage"),
+        entry("user", "u4", "Nächste Frage"),
+        entry("assistant", "a5", [{"type": "text", "text": "Antwort zwei."}]),
+    ]
+    turns = read_turns(write(tmp_path / "t.jsonl", entries), limit=10)
+    assert [turn.prompt for turn in turns] == ["Frage", "Nächste Frage"]
+    assert [i for turn in turns for i in turn.interjections] == []
+
+
 def test_what_is_typed_but_not_yet_taken_shows_as_waiting(tmp_path: Path) -> None:
     entries = [
         entry("user", "u1", "Frage"),

@@ -139,9 +139,9 @@ def read_turns(transcript: Path, limit: int) -> list[Turn]:
         elif _is_human_message(entry):
             content = entry["message"]["content"]
             images = _prompt_parts(content)[1] if isinstance(content, list) else 0
-            turns.append(
-                Turn(entry["uuid"], entry["timestamp"], _typed_text(_entry_text(entry)), images)
-            )
+            prompt = _typed_text(_entry_text(entry))
+            _take_as_request(prompt, waiting)
+            turns.append(Turn(entry["uuid"], entry["timestamp"], prompt, images))
         elif turns and _entry_text(entry):
             text = AnswerText(id=entry["uuid"], time=entry["timestamp"], text=_entry_text(entry))
             turns[-1].texts.append(text)
@@ -161,6 +161,15 @@ def waiting_messages(transcript: Path) -> list[Interjection]:
     """What the user typed while the agent works and the agent has not taken yet, oldest first:
     Claude hands it over only once the running step ends, which may take minutes."""
     return [i for turn in read_turns(transcript, 1) for i in turn.interjections if i.pending]
+
+
+def _take_as_request(prompt: str, waiting: list[dict[str, Any]]) -> None:
+    """A queued message that begins a request of its own has been taken. Claude does not always
+    write the "dequeue" for it (seen 30.11.2026: "enqueue", then right away the user entry), and
+    without this it would show as waiting to be delivered although it was answered long ago."""
+    taken = next((e for e in waiting if _typed_text(str(e.get("content") or "")) == prompt), None)
+    if taken is not None:
+        waiting.remove(taken)
 
 
 def _queue_operation(entry: dict[str, Any], waiting: list[dict[str, Any]]) -> None:
