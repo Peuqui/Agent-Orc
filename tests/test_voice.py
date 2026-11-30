@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 import yaml
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from agent_orc import cli
 from agent_orc.api import create_app
@@ -57,7 +58,6 @@ def voice_config(send_without_asking_from: float | None = None) -> VoiceConfig:
         yes_words=["ja", "richtig"],
         no_words=["nein"],
         cancel_words=["abbrechen"],
-        wake_phrase="Hallo Agent Ork",
         ask_line="An {agent}, richtig? Sag {wake}, ja.",
         sent_line="Gesendet an {agent}.",
         sent_busy_line="{agent} arbeitet noch.",
@@ -252,14 +252,26 @@ def voice_client(
 
 
 RECORDING = b"RIFF....WAVEfmt "
+WAKE = "Hallo Agent Ork"
 
 
-def say(client: TestClient, text: str, token: str = VOICE_TOKEN, route: str | None = None) -> Any:
-    """As AIfred sends it: a form with the words and the recording (and the name of the voice
-    route they came through)."""
+def say(
+    client: TestClient,
+    text: str,
+    token: str = VOICE_TOKEN,
+    route: str | None = None,
+    wake: str = WAKE,
+) -> Any:
+    """As AIfred sends it: a form with the words, the wake phrase the user spoke and the recording
+    (and the name of the voice route they came through)."""
     return client.post(
         "/api/voice",
-        data={"room": "testraum", "text": text, **({} if route is None else {"route": route})},
+        data={
+            "room": "testraum",
+            "text": text,
+            "wake": wake,
+            **({} if route is None else {"route": route}),
+        },
         files={"audio": ("said.wav", RECORDING, "audio/wav")},
         headers={"Authorization": f"Bearer {token}"},
     )
@@ -444,7 +456,7 @@ def test_only_aifred_with_the_token_may_speak_to_the_agents(
     assert say(client, "hallo", token="wrong").status_code == 401
     unsigned = client.post(
         "/api/voice",
-        data={"room": "r", "text": "x"},
+        data={"room": "r", "text": "x", "wake": WAKE},
         files={"audio": ("a.wav", b"x", "audio/wav")},
     )
     assert unsigned.status_code == 401
@@ -696,3 +708,40 @@ def test_recordings_older_than_the_days_go(home: Path) -> None:
 
 def recording_file_path(entry_id: str) -> Path:
     return Path(os.environ["XDG_STATE_HOME"]) / "agent-orc" / "voice-recordings" / f"{entry_id}.wav"
+
+
+def test_the_lines_name_the_wake_phrase_that_came_with_the_request(
+    home: Path, socket_name: str, clock: FakeClock, aifred: str
+) -> None:
+    clock.now = ANSWERED + 60.0
+    client = voice_client(home, socket_name, clock, aifred)
+    assert client.post("/api/login", json={"password": "x" * 16}).status_code == 204
+    start_listener(client, home)
+    assert say(client, "starte die Tests", wake="hallo agent ork").json()["action"] == "asked"
+    assert spoken_line(1)["texts"] == ["An whisper, richtig? Sag hallo agent ork, ja."]
+
+
+@pytest.mark.parametrize("wake", [None, ""])
+def test_a_request_without_a_wake_phrase_is_refused(
+    home: Path, socket_name: str, clock: FakeClock, aifred: str, wake: str | None
+) -> None:
+    client = voice_client(home, socket_name, clock, aifred)
+    fields = {"room": "testraum", "text": "starte die Tests"}
+    if wake is not None:
+        fields["wake"] = wake
+    refused = client.post(
+        "/api/voice",
+        data=fields,
+        files={"audio": ("said.wav", RECORDING, "audio/wav")},
+        headers={"Authorization": f"Bearer {VOICE_TOKEN}"},
+    )
+    assert refused.status_code == 422
+    assert FakeAifred.spoken == []
+
+
+def test_the_voice_config_has_no_wake_phrase_of_its_own() -> None:
+    values = voice_config().model_dump()
+    assert VoiceConfig.model_validate(values).ask_line == values["ask_line"]
+    # The phrase comes with each request; a config that still sets it must lose that line.
+    with pytest.raises(ValidationError, match="wake_phrase"):
+        VoiceConfig.model_validate({**values, "wake_phrase": "Hallo Agent Ork"})

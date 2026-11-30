@@ -186,8 +186,8 @@ dictation:
 #   # After a no the text is kept and the agent is asked for again; a cancel word drops it.
 #   no_words: [nein, falsch]
 #   cancel_words: [abbrechen, vergiss]
-#   # What the Echo listens for (set on the Echo for the agent "orc"); the lines name it as {wake}.
-#   wake_phrase: "Hallo Agent Ork"
+#   # The lines name the wake phrase as {wake} (no_summary_line cannot: it is spoken after the
+#   # request). It is set on the Echo only; AIfred sends it with each request.
 #   ask_line: "An {agent}, richtig? Sag {wake}, ja oder {wake}, nein."
 #   sent_line: "Gesendet an {agent}."
 #   sent_busy_line: "{agent} arbeitet noch und meldet sich, wenn er fertig ist."

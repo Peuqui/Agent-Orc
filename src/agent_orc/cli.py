@@ -263,9 +263,7 @@ def _announce_voice_reply(hook: dict[str, Any], answer: str) -> None:
     config = load_config(config_dir() / CONFIG_FILE_NAME)
     assert config.voice is not None and config.announce is not None
     agent = Path(hook["cwd"]).name
-    text = listening_paragraph(answer) or config.voice.no_summary_line.format(
-        agent=agent, wake=config.voice.wake_phrase
-    )
+    text = listening_paragraph(answer) or config.voice.no_summary_line.format(agent=agent)
     announce(config.announce, config_dir(), expected.room, [text], agent, expected.route)
 
 

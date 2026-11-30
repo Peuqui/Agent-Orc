@@ -260,10 +260,9 @@ class VoiceConfig(StrictModel):
     no_words: list[str]
     # Drops what was said instead of asking for another agent.
     cancel_words: list[str]
-    # What the Echo listens for before a request to Agent-Orc. Set on the Echo (FreeEchoDot2, its
-    # wake words, for the agent "orc"); here only so the lines can name it as {wake}.
-    wake_phrase: str
-    # Spoken to the room; {agent} is the agent's name, {wake} the wake phrase.
+    # Spoken to the room; {agent} is the agent's name, {wake} the wake phrase that came with the
+    # request (it is set on the Echo only). no_summary_line is spoken after the request, outside it,
+    # so it has no {wake}.
     ask_line: str
     sent_line: str
     # Said instead when the agent is still at work: what was said waits in its input.

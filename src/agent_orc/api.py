@@ -2955,19 +2955,22 @@ def create_app(
     async def voice(
         room: Annotated[str, Form()],
         text: Annotated[str, Form()],
+        wake: Annotated[str, Form(min_length=1)],
         audio: UploadFile,
         route: Annotated[str | None, Form()] = None,
     ) -> dict[str, str | None]:
         """What the user said on an Echo Dot after the wake word, as words (the form fields) and
         as the recording (a WAV): the Echo asks back which agent it understood and the text is
-        typed into that agent after a spoken yes. `route`: the name AIfred gave the voice route
-        this came through; every line spoken for this request, and the agent's later answer, is
-        announced under it, so AIfred keeps the whole conversation in one session."""
+        typed into that agent after a spoken yes. `wake`: the phrase the user said to the Echo,
+        which the spoken lines name; it is set on the Echo only, so it comes with every request.
+        `route`: the name AIfred gave the voice route this came through; every line spoken for
+        this request, and the agent's later answer, is announced under it, so AIfred keeps the
+        whole conversation in one session."""
         recording = await audio.read()
-        return await asyncio.to_thread(handle_voice, room, text, recording, route)
+        return await asyncio.to_thread(handle_voice, room, text, wake, recording, route)
 
     def handle_voice(
-        room: str, text: str, recording: bytes, route: str | None
+        room: str, text: str, wake: str, recording: bytes, route: str | None
     ) -> dict[str, str | None]:
         assert config.voice is not None and config.announce is not None and voice_router is not None
         now = clock()
@@ -3009,7 +3012,7 @@ def create_app(
             first = asked_id if asked_action is Action.WHICH_AGENT else entry.id
             voice_asked[room] = (first, decision.action)
         name = agent.name if agent else ""
-        spoken = lines[decision.action].format(agent=name, wake=config.voice.wake_phrase)
+        spoken = lines[decision.action].format(agent=name, wake=wake)
         # The answer goes back at once, the line is spoken afterwards: AIfred plays it on the Echo
         # only once the round that brought this request has ended, and that round waits for this
         # answer. Spoken first, both waited for each other until AIfred gave up after its timeout
