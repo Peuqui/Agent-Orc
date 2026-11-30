@@ -267,7 +267,7 @@ from agent_orc.switches import read_switches, write_switches
 from agent_orc.terminal import bridge
 from agent_orc.trash import RestoreConflictError, Trash, TrashEntryNotFoundError, home_trash_dir
 from agent_orc.trust import FOLDER_TRUST
-from agent_orc.voice import Action, VoiceAgent, VoiceRouter, expect_reply
+from agent_orc.voice import Action, VoiceAgent, VoiceRouter, expect_reply, forget_replies
 from agent_orc.voicelog import (
     append_entry,
     drop_old_recordings,
@@ -896,9 +896,6 @@ def create_app(
     # Per room: the log entry of the sentence the open question is about.
     voice_asked: dict[str, str | None] = {}
 
-    def find_session(session_id: str) -> AgentSession | None:
-        return next((s for s in sessions.list() if s.id == session_id), None)
-
     def run_profile_command(command: list[str]) -> str:
         try:
             result = subprocess.run(
@@ -1070,7 +1067,7 @@ def create_app(
 
     def apply_pending_efforts() -> None:
         for session_id, reasoning in list(pending_effort.items()):
-            session = find_session(session_id)
+            session = sessions.by_id(session_id)
             if session is None:
                 pending_effort.pop(session_id, None)
             elif not session.running or not session_busy(session):
@@ -1330,7 +1327,7 @@ def create_app(
         """Type the resume prompt into each session the gate turned away once the hold has ended."""
         assert config.card_gate is not None
         for session_id, turned in turned_away.waiting().items():
-            session = find_session(session_id)
+            session = sessions.by_id(session_id)
             if session is None or not session.running:
                 turned_away.clear(session_id)
                 cards_asked.pop(session_id, None)
@@ -1405,7 +1402,7 @@ def create_app(
         """Resume agents stopped by their usage limit once it is reset, as far as their quota
         source knows the reset yet."""
         for session_id in take_limited():
-            session = find_session(session_id)
+            session = sessions.by_id(session_id)
             profile = config.agents.get(session.profile) if session else None
             if session is None or profile is None or profile.quota is None:
                 continue
@@ -1421,7 +1418,7 @@ def create_app(
         for prompt in read_scheduled():
             if prompt.at > now:
                 break
-            session = find_session(prompt.session)
+            session = sessions.by_id(prompt.session)
             if session is not None and session.running and session_busy(session):
                 continue
             remove_scheduled(prompt.id)
@@ -1992,7 +1989,7 @@ def create_app(
     )
     def move_session(session_id: str, body: AssignWorkspaceRequest) -> None:
         """Move an agent to a workspace; the server keeps the assignment, every device shows it."""
-        if find_session(session_id) is None:
+        if sessions.by_id(session_id) is None:
             raise SessionNotFoundError(session_id)
         check_workspace(body.workspace)
         assign_workspace(session_id, body.workspace)
@@ -2399,7 +2396,7 @@ def create_app(
         request = waiting[0] if waiting else None
         if request is None:
             raise ApprovalNotFoundError(body.request)
-        session = find_session(session_id)
+        session = sessions.by_id(session_id)
         if session is None:
             raise SessionNotFoundError(session_id)
         if body.mode is not None and body.mode not in plan_modes(session.profile):
@@ -2414,7 +2411,7 @@ def create_app(
         (the user confirmed that); attached terminals stay connected. An agent without a stored
         model gets the one in the request. Its switches stay: a change of model or effort is
         the same agent going on."""
-        session = find_session(session_id)
+        session = sessions.by_id(session_id)
         if session is None:
             raise SessionNotFoundError(session_id)
         model = body.model if body else None
@@ -2456,7 +2453,7 @@ def create_app(
             sessions.set_model(session.id, model)
 
         keep_file_while(live.protected_file, switch)
-        changed = find_session(session.id)
+        changed = sessions.by_id(session.id)
         if changed is None:
             raise SessionNotFoundError(session.id)
         live_level = live_effort(session.profile)
@@ -2471,7 +2468,7 @@ def create_app(
 
     def apply_pending_models() -> None:
         for session_id, change in list(pending_model.items()):
-            session = find_session(session_id)
+            session = sessions.by_id(session_id)
             if session is None:
                 pending_model.pop(session_id, None)
             elif not session.running or not session_busy(session):
@@ -2482,7 +2479,7 @@ def create_app(
         """Switch the agent to another model: typed into a running agent that can switch in
         place (its conversation, background tasks and answer stay; a busy one first finishes
         its answer), otherwise by resuming it."""
-        session = find_session(session_id)
+        session = sessions.by_id(session_id)
         if session is None:
             raise SessionNotFoundError(session_id)
         check_model(session.profile, body.model)
@@ -2532,7 +2529,7 @@ def create_app(
         starting that profile in its place, ending a running answer and background tasks (the
         user confirmed that). The conversation goes on if both profiles keep it in the same
         place, otherwise the new one starts a conversation of its own."""
-        session = find_session(session_id)
+        session = sessions.by_id(session_id)
         if session is None:
             raise SessionNotFoundError(session_id)
         target = config.agents.get(body.profile)
@@ -2563,7 +2560,7 @@ def create_app(
         """Empty or shrink the agent's context in place (its process and background tasks keep
         running). Only an idle agent: doing it in the middle of an answer would throw its work
         away."""
-        session = find_session(session_id)
+        session = sessions.by_id(session_id)
         if session is None:
             raise SessionNotFoundError(session_id)
         command = context_commands(config.agents[session.profile])[action]
@@ -2580,7 +2577,7 @@ def create_app(
     )
     def request_handover(session_id: str) -> None:
         """Type the handover request into the agent, as the user would."""
-        session = find_session(session_id)
+        session = sessions.by_id(session_id)
         if session is None or not session.running:
             raise SessionNotFoundError(session_id)
         if not can_take_handover(session):
@@ -2613,7 +2610,7 @@ def create_app(
         status_code=status.HTTP_204_NO_CONTENT,
     )
     def set_keep_warm_agent(session_id: str, body: KeepWarmRequest) -> None:
-        if find_session(session_id) is None:
+        if sessions.by_id(session_id) is None:
             raise SessionNotFoundError(session_id)
         if body.enabled:
             keep_warm_enabled.add(session_id)
@@ -2628,7 +2625,7 @@ def create_app(
     )
     def set_answers_mode(session_id: str, body: AnswersModeRequest) -> None:
         """Every text of the agent's answers (the default), or only the summaries."""
-        if find_session(session_id) is None:
+        if sessions.by_id(session_id) is None:
             raise SessionNotFoundError(session_id)
         if body.all_texts:
             answers_summaries.discard(session_id)
@@ -2637,7 +2634,7 @@ def create_app(
         save_switches()
 
     def session_folder(session_id: str) -> Path:
-        session = find_session(session_id)
+        session = sessions.by_id(session_id)
         if session is None:
             raise SessionNotFoundError(session_id)
         return session.path
@@ -2668,7 +2665,7 @@ def create_app(
     )
     def change_permission_mode(session_id: str, body: PermissionModeRequest) -> None:
         """Takes effect at the agent's next start, like the effort of a running agent."""
-        session = find_session(session_id)
+        session = sessions.by_id(session_id)
         if session is None:
             raise SessionNotFoundError(session_id)
         profile = config.agents.get(session.profile)
@@ -2680,7 +2677,7 @@ def create_app(
     @app.post("/api/sessions/{session_id}/effort", dependencies=authenticated)
     def change_effort(session_id: str, body: EffortRequest) -> dict[str, bool]:
         """Change the effort now, or once the busy agent has finished its answer."""
-        session = find_session(session_id)
+        session = sessions.by_id(session_id)
         if session is None:
             raise SessionNotFoundError(session_id)
         reasoning = Reasoning(body.effort, body.ultracode)
@@ -2711,7 +2708,7 @@ def create_app(
     @app.post("/api/sessions/{session_id}/attachments", dependencies=authenticated)
     async def attach(session_id: str, name: str, request: Request) -> dict[str, str]:
         """Store the file in the request body in the agent's folder; returns its path there."""
-        session = find_session(session_id)
+        session = sessions.by_id(session_id)
         if session is None:
             raise SessionNotFoundError(session_id)
         target, handle = open_attachment(session.path, name, clock)
@@ -2728,7 +2725,7 @@ def create_app(
         `since_turn` is the newest request the caller has: only it (it may have grown) and the
         newer ones are sent, when it is among the last `turns`. A view that reloads at every
         change of a working agent then gets the answer in progress, not the whole conversation."""
-        session = find_session(session_id)
+        session = sessions.by_id(session_id)
         if session is None:
             raise SessionNotFoundError(session_id)
         # Newest conversation first; earlier ones (before a handover to a fresh session) fill up.
@@ -2761,7 +2758,7 @@ def create_app(
     @app.get("/api/sessions/{session_id}/images/{entry_id}/{index}", dependencies=authenticated)
     def session_image(session_id: str, entry_id: str, index: int) -> Response:
         """A picture of a request or of something typed during an answer (from the transcript)."""
-        session = find_session(session_id)
+        session = sessions.by_id(session_id)
         if session is None:
             raise SessionNotFoundError(session_id)
         data, media_type = next(
@@ -2787,7 +2784,7 @@ def create_app(
     @app.get("/api/sessions/{session_id}/uploads/{name}", dependencies=authenticated)
     def session_upload(session_id: str, name: str) -> FileResponse:
         """A picture the user attached for this agent (its message names it by path)."""
-        session = find_session(session_id)
+        session = sessions.by_id(session_id)
         if session is None:
             raise SessionNotFoundError(session_id)
         return served_file(uploaded_image(session.path, name), download=False)
@@ -2985,14 +2982,14 @@ def create_app(
         }
         request = decision.text
         if decision.action is Action.SEND and decision.agent is not None:
-            working = find_session(decision.agent.id)
+            working = sessions.by_id(decision.agent.id)
             if working is not None and session_busy(working):
                 lines[Action.SEND] = config.voice.sent_busy_line
             # The agent sees that this was spoken (see VoiceConfig.typed_prefix). The reply hook
             # and the answers (spokenAs) recognize the request by exactly what was typed.
             request = config.voice.typed_prefix.format(room=room) + decision.text
             sessions.type_line(decision.agent.id, request)
-            expect_reply(decision.agent.id, decision.agent.name, room, request, route)
+            expect_reply(config.voice, decision.agent.id, room, request, route, now)
         agent = decision.agent
         asked_id = voice_asked.pop(room, None)
         # What answers the open question is about the sentence that question was about.
@@ -3060,11 +3057,12 @@ def create_app(
         sessions.stop(session_id)
         remove_scheduled_of(session_id)
         forget_agent(session_id)
+        forget_replies(session_id)
 
     @app.post("/api/sessions/{session_id}/scheduled", dependencies=authenticated)
     def schedule_prompt(session_id: str, body: ScheduledPromptRequest) -> ScheduledPrompt:
         """Type the prompt into the agent at the given time (once it is idle)."""
-        if find_session(session_id) is None:
+        if sessions.by_id(session_id) is None:
             raise SessionNotFoundError(session_id)
         return add_scheduled(session_id, body.text, body.at, Reason.USER)
 
@@ -3079,7 +3077,7 @@ def create_app(
         Async on purpose: run on the event loop, read and write of one mark cannot interleave
         with another's (a page marks several answers at once), so a later time is never
         overwritten by an earlier one."""
-        if find_session(session_id) is None:
+        if sessions.by_id(session_id) is None:
             raise SessionNotFoundError(session_id)
         mark_answers_seen(session_id, body.time)
 
@@ -3091,7 +3089,7 @@ def create_app(
     def send_message(session_id: str, body: MessageRequest) -> None:
         """Type the message into the agent and submit it. The server types it, so the Enter
         follows the last piece of text after the pause, however long the text is."""
-        if find_session(session_id) is None:
+        if sessions.by_id(session_id) is None:
             raise SessionNotFoundError(session_id)
         sessions.type_line(session_id, body.text)
 
@@ -3131,7 +3129,7 @@ def create_app(
     @app.post("/api/sessions/{session_id}/remove-worktree", dependencies=authenticated)
     def remove_session_worktree(session_id: str) -> dict[str, Any]:
         """Remove the worktree of an ended agent, and the agent's card with it."""
-        session = find_session(session_id)
+        session = sessions.by_id(session_id)
         if session is None:
             raise SessionNotFoundError(session_id)
         if session.running:

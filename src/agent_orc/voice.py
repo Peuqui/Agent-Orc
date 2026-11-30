@@ -193,21 +193,24 @@ def _reply_file(session_id: str) -> Path:
 
 @dataclass(frozen=True)
 class ExpectedReply:
-    """A request spoken to an agent that is not answered yet: which agent, where, what, and through
-    which voice route AIfred handed it over (`None`: through none)."""
+    """A request spoken to an agent that is not answered yet: where, what, through which voice route
+    AIfred handed it over (`None`: through none) and when (Unix time)."""
 
-    agent: str
     room: str
     text: str
     route: str | None
+    time: float
 
 
-def expected_replies(session_id: str) -> list[ExpectedReply]:
-    """The requests spoken to the agent that are not answered yet, oldest first."""
+def expected_replies(config: VoiceConfig, session_id: str, now: float) -> list[ExpectedReply]:
+    """The requests spoken to the agent that are not answered yet, oldest first; one waited for
+    longer than reply_wait_minutes is forgotten."""
     path = _reply_file(session_id)
     if not path.is_file():
         return []
-    return [ExpectedReply(**entry) for entry in json.loads(path.read_text(encoding="utf-8"))]
+    oldest = now - config.reply_wait_minutes * 60
+    replies = [ExpectedReply(**entry) for entry in json.loads(path.read_text(encoding="utf-8"))]
+    return [reply for reply in replies if reply.time >= oldest]
 
 
 def _store_replies(session_id: str, replies: list[ExpectedReply]) -> None:
@@ -219,25 +222,30 @@ def _store_replies(session_id: str, replies: list[ExpectedReply]) -> None:
 
 
 def expect_reply(
-    session_id: str, agent: str, room: str, text: str, route: str | None = None
+    config: VoiceConfig, session_id: str, room: str, text: str, route: str | None, now: float
 ) -> None:
-    """The agent (by its name) got this request spoken in this room: the answer that takes it in is
-    announced there, under the same voice route as the request and in the agent's name (the hook
-    that sees the answer only knows where the agent stands right now, not who was spoken to). A
-    list in a file, since that hook is a process of its own and a second request may come before
-    the first is answered."""
-    _store_replies(
-        session_id, [*expected_replies(session_id), ExpectedReply(agent, room, text, route)]
-    )
+    """The agent got this request spoken in this room: the answer that takes it in is announced
+    there, under the same voice route as the request. A list in a file, since the hook that sees
+    the answer is a process of its own and a second request may come before the first is
+    answered."""
+    replies = expected_replies(config, session_id, now)
+    _store_replies(session_id, [*replies, ExpectedReply(room, text, route, now)])
 
 
-def take_in_replies(session_id: str, turn: Turn) -> list[ExpectedReply]:
+def take_in_replies(
+    config: VoiceConfig, session_id: str, turn: Turn, now: float
+) -> list[ExpectedReply]:
     """The open requests this turn took in, no longer open; the others wait for a later turn."""
-    replies = expected_replies(session_id)
+    replies = expected_replies(config, session_id, now)
     taken = [reply for reply in replies if took_in(turn, reply.text)]
     if taken:
         _store_replies(session_id, [reply for reply in replies if reply not in taken])
     return taken
+
+
+def forget_replies(session_id: str) -> None:
+    """The agent is stopped: no answer of it is waited for any more."""
+    _reply_file(session_id).unlink(missing_ok=True)
 
 
 def took_in(turn: Turn, text: str) -> bool:

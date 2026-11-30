@@ -24,8 +24,8 @@ from agent_orc.push import (
     remove_subscription,
     send_to_all,
 )
-from agent_orc.sessions import SESSION_ENV
-from tests.conftest import Device, FakePushService
+from agent_orc.sessions import SESSION_ENV, SessionNotFoundError
+from tests.conftest import Device, FakePushService, start_agent
 
 PUSH_CONFIG = PushConfig(
     contact="mailto:test@example.org", time_to_live_seconds=60, timeout_seconds=5
@@ -84,15 +84,25 @@ def test_gone_devices_are_dropped_and_failing_ones_kept(push_service: FakePushSe
     assert endpoints == [f"{push_service.url}/fail", f"{push_service.url}/ok"]
 
 
-def test_hooks_store_the_activity_and_notify(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, push_service: FakePushService
-) -> None:
+def hook_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, socket_name: str) -> None:
+    """The config the hooks read: push on, and the tmux of the agents' sessions."""
     config = yaml.safe_load(default_config_text())
     config["push"] = PUSH_CONFIG.model_dump()
+    config["tmux"]["socket_name"] = socket_name
     (tmp_path / "config" / "agent-orc").mkdir(parents=True)
     (tmp_path / "config" / "agent-orc" / "config.yaml").write_text(yaml.safe_dump(config))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
-    monkeypatch.setenv(SESSION_ENV, "garden-1")
+
+
+def test_hooks_store_the_activity_and_notify(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    push_service: FakePushService,
+    socket_name: str,
+) -> None:
+    hook_config(tmp_path, monkeypatch, socket_name)
+    garden = start_agent(socket_name, tmp_path / "w" / "garden-planner")
+    monkeypatch.setenv(SESSION_ENV, garden)
     phone = Device(f"{push_service.url}/phone")
     add_subscription(phone.subscription)
 
@@ -100,31 +110,71 @@ def test_hooks_store_the_activity_and_notify(
     request = {"type": "user", "timestamp": "2026-10-27T07:00:00.000Z", "origin": {"kind": "human"}}
     transcript.write_text(json.dumps(request) + "\n")
     stop = {
-        "cwd": "/w/garden-planner",
+        "cwd": str(tmp_path / "w" / "garden-planner"),
         "transcript_path": str(transcript),
         "last_assistant_message": "Two beds are free.",
     }
-    store_activity("garden-1", busy=True)
+    store_activity(garden, busy=True)
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(stop)))
     cli.agent_idle()
-    assert activity_file("garden-1").read_text() == IDLE
-    notification = {"cwd": "/w/garden-planner", "message": "Claude needs your permission"}
+    assert activity_file(garden).read_text() == IDLE
+    notification = {"cwd": stop["cwd"], "message": "Claude needs your permission"}
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(notification)))
     cli.agent_waiting()
 
     done, waiting = (phone.decrypt(body) for _, _, body in push_service.received)
-    assert done == agent_message("done", "garden-1", "garden-planner", "Two beds are free.")
+    assert done == agent_message("done", garden, "garden-planner", "Two beds are free.")
     assert waiting["kind"] == "waiting"
     assert waiting["text"] == "Claude needs your permission"
 
     # Typed while the agent answered: Claude takes it right after the Stop hook, the agent works on.
-    store_activity("garden-1", busy=True)
+    store_activity(garden, busy=True)
     queued = {"type": "queue-operation", "operation": "enqueue", "content": "And the roses?"}
     with transcript.open("a") as file:
         file.write(json.dumps(queued) + "\n")
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(stop)))
     cli.agent_idle()
-    assert activity_file("garden-1").read_text() == BUSY
+    assert activity_file(garden).read_text() == BUSY
+
+
+@pytest.mark.parametrize(("suffix", "name"), [(None, "garden-planner"), ("2", "garden-planner-2")])
+def test_a_push_names_the_agent_not_the_folder_it_stands_in(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    push_service: FakePushService,
+    socket_name: str,
+    suffix: str | None,
+    name: str,
+) -> None:
+    # The agent stood in a memory folder when its answer ended; the push named "memory" (seen
+    # 30.11.2026), and a further agent of the folder by the folder alone.
+    hook_config(tmp_path, monkeypatch, socket_name)
+    session_id = start_agent(socket_name, tmp_path / "w" / "garden-planner", suffix)
+    monkeypatch.setenv(SESSION_ENV, session_id)
+    phone = Device(f"{push_service.url}/phone")
+    add_subscription(phone.subscription)
+    notification = {"cwd": "/home/mp/.claude/projects/-w-garden-planner/memory", "message": "?"}
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(notification)))
+    cli.agent_waiting()
+    [(_, _, body)] = push_service.received
+    assert phone.decrypt(body)["folder"] == name
+
+
+def test_a_hook_of_a_session_agent_orc_does_not_know_fails_loudly(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    push_service: FakePushService,
+    socket_name: str,
+) -> None:
+    hook_config(tmp_path, monkeypatch, socket_name)
+    start_agent(socket_name, tmp_path / "w" / "garden-planner")
+    monkeypatch.setenv(SESSION_ENV, "gone-1")
+    add_subscription(Device(f"{push_service.url}/phone").subscription)
+    notification = {"cwd": str(tmp_path / "w" / "garden-planner"), "message": "?"}
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(notification)))
+    with pytest.raises(SessionNotFoundError, match="gone-1"):
+        cli.agent_waiting()
+    assert push_service.received == []
 
 
 def test_a_message_waits_in_the_outbox_for_the_zentrale(state: Path) -> None:

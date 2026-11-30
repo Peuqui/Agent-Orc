@@ -3,6 +3,7 @@
 import ipaddress
 import os
 import re
+import string
 from datetime import date
 from importlib.resources import files
 from pathlib import Path
@@ -235,6 +236,26 @@ class TtsSuiteConfig(StrictModel):
     label: str
 
 
+# The placeholders each spoken line of VoiceConfig may hold, and the only ones its callers fill:
+# {agent} the agent's name, {wake} the wake phrase that came with the request (it is set on the Echo
+# only). no_summary_line is spoken after the request, outside it, so it has no {wake}; typed_prefix
+# is typed, not spoken, and names the Echo's {room}.
+VOICE_LINE_PLACEHOLDERS: dict[str, frozenset[str]] = {
+    "ask_line": frozenset({"agent", "wake"}),
+    "sent_line": frozenset({"agent", "wake"}),
+    "sent_busy_line": frozenset({"agent", "wake"}),
+    "discarded_line": frozenset({"agent", "wake"}),
+    "which_agent_line": frozenset({"agent", "wake"}),
+    "no_agent_line": frozenset({"agent", "wake"}),
+    "no_summary_line": frozenset({"agent"}),
+    "typed_prefix": frozenset({"room"}),
+}
+
+
+def _placeholders(text: str) -> set[str]:
+    return {field for _, field, _, _ in string.Formatter().parse(text) if field is not None}
+
+
 class VoiceConfig(StrictModel):
     """Speaking to an agent on the Echo Dot: what AIfred hands over after the wake word (see
     voice.py). The spoken lines are here, not in the code."""
@@ -246,6 +267,10 @@ class VoiceConfig(StrictModel):
     window_minutes: int
     # A question nobody answers is forgotten after this.
     confirm_minutes: int
+    # The answer to a spoken request is waited for this long; a request the agent has not taken in
+    # by then is forgotten (e.g. typed into a dialog, or the conversation was cleared), so it is
+    # neither kept for good nor answered when the same words come again much later.
+    reply_wait_minutes: int = 24 * 60
     # Of what was said, this many of the newest requests stay (with their recordings). A stopped
     # agent's recordings go with it; the lines stay, to measure the recognition by.
     keep_entries: int
@@ -260,9 +285,7 @@ class VoiceConfig(StrictModel):
     no_words: list[str]
     # Drops what was said instead of asking for another agent.
     cancel_words: list[str]
-    # Spoken to the room; {agent} is the agent's name, {wake} the wake phrase that came with the
-    # request (it is set on the Echo only). no_summary_line is spoken after the request, outside it,
-    # so it has no {wake}.
+    # Spoken to the room; their placeholders are in VOICE_LINE_PLACEHOLDERS.
     ask_line: str
     sent_line: str
     # Said instead when the agent is still at work: what was said waits in its input.
@@ -274,9 +297,24 @@ class VoiceConfig(StrictModel):
     # Spoken when an agent that was spoken to has finished without a paragraph for listening.
     no_summary_line: str
     # Put in front of what is typed into the agent, so it knows the text was spoken on an Echo and
-    # comes through the speech recognition (misheard words; the answer is listened to); {room} is
-    # the Echo's room.
+    # comes through the speech recognition (misheard words; the answer is listened to).
     typed_prefix: str
+
+    @model_validator(mode="after")
+    def known_placeholders(self) -> Self:
+        """A placeholder no caller fills would fail only once the line is spoken."""
+        for line, allowed in VOICE_LINE_PLACEHOLDERS.items():
+            try:
+                used = _placeholders(getattr(self, line))
+            except ValueError as error:
+                raise ValueError(f"voice.{line}: {error}") from error
+            unknown = sorted(used - allowed)
+            if unknown:
+                raise ValueError(
+                    f"voice.{line}: unknown placeholder {{{unknown[0]}}}"
+                    f" (allowed: {', '.join(sorted(allowed))})"
+                )
+        return self
 
 
 class PeersConfig(StrictModel):

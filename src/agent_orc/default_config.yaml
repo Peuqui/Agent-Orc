@@ -171,6 +171,9 @@ dictation:
 #   # With no agent named, the text goes to the one that answered last, if within this.
 #   window_minutes: 10
 #   confirm_minutes: 2
+#   # The answer to a spoken request is waited for this long (minutes; a day if left out); a
+#   # request the agent has not taken in by then is forgotten.
+#   reply_wait_minutes: 1440
 #   # Of what was said, this many of the newest requests stay, with their recordings; a stopped
 #   # agent's recordings go with it, the lines stay.
 #   keep_entries: 200
@@ -187,8 +190,9 @@ dictation:
 #   # After a no the text is kept and the agent is asked for again; a cancel word drops it.
 #   no_words: [nein, falsch]
 #   cancel_words: [abbrechen, vergiss]
-#   # The lines name the wake phrase as {wake} (no_summary_line cannot: it is spoken after the
-#   # request). It is set on the Echo only; AIfred sends it with each request.
+#   # The lines name the agent as {agent} and the wake phrase as {wake} (no_summary_line cannot:
+#   # it is spoken after the request). The wake phrase is set on the Echo only; AIfred sends it
+#   # with each request. Any other placeholder is refused when the config is loaded.
 #   ask_line: "An {agent}, richtig? Sag {wake}, ja oder {wake}, nein."
 #   sent_line: "Gesendet an {agent}."
 #   sent_busy_line: "{agent} arbeitet noch und meldet sich, wenn er fertig ist."

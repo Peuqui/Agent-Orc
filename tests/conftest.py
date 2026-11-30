@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import threading
+import time
 import uuid
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -11,8 +12,12 @@ from typing import Any
 
 import http_ece
 import pytest
+import yaml
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+
+from agent_orc.config import AgentProfile, Config, default_config_text
+from agent_orc.sessions import SessionManager
 
 
 @pytest.fixture(autouse=True)
@@ -46,6 +51,16 @@ def socket_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[str
     name = f"agent-orc-test-{uuid.uuid4().hex[:8]}"
     yield name
     subprocess.run(["tmux", "-L", name, "kill-server"], capture_output=True)
+
+
+def start_agent(socket_name: str, folder: Path, suffix: str | None = None) -> str:
+    """A session as Agent-Orc starts one, with an agent that only waits, in the folder: the hooks
+    look it up by SESSION_ENV. Returns its id."""
+    folder.mkdir(parents=True, exist_ok=True)
+    terminal = Config.model_validate(yaml.safe_load(default_config_text())).terminal
+    waiter = AgentProfile(label="Waiter", start=["sh", "-c", "exec cat"], resume=["true"])
+    sessions = SessionManager(socket_name, {"waiter": waiter}, terminal, folder, time.time)
+    return sessions.start("waiter", folder, resume=False, suffix=suffix).id
 
 
 class FakeStt:

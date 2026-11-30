@@ -9,6 +9,7 @@ import os
 import signal
 import socket
 import sys
+import time
 from datetime import date
 from importlib.resources import files
 from pathlib import Path
@@ -47,6 +48,7 @@ from agent_orc.catalog import CatalogError
 from agent_orc.config import (
     CONFIG_FILE_NAME,
     CREDENTIALS_FILE_NAME,
+    Config,
     config_dir,
     load_config,
 )
@@ -63,7 +65,7 @@ from agent_orc.listen import SocketFolderError, prepare_socket
 from agent_orc.llama_swap import LlamaSwapError
 from agent_orc.push import agent_message, deliver
 from agent_orc.schedule import mark_limited
-from agent_orc.sessions import SESSION_ENV
+from agent_orc.sessions import SESSION_ENV, SessionManager, SessionNotFoundError
 from agent_orc.setup import run_setup
 from agent_orc.voice import expected_replies, listening_paragraph, take_in_replies
 
@@ -202,7 +204,7 @@ def agent_idle() -> None:
     close_session_requests(session_id)
     # Absent when the answer ended without text (e.g. interrupted).
     answer = hook.get("last_assistant_message") or ""
-    _notify("done", hook, answer)
+    _notify("done", answer)
     _announce_voice_reply(hook, answer)
 
 
@@ -215,13 +217,13 @@ def agent_limited() -> None:
     store_activity(session_id, busy=False)
     close_session_requests(session_id)
     mark_limited(session_id)
-    _notify("limited", hook, hook.get("last_assistant_message") or "")
+    _notify("limited", hook.get("last_assistant_message") or "")
 
 
 def agent_waiting() -> None:
     """Hook command (Claude: Notification): the agent waits for a permission or an answer."""
     hook = json.load(sys.stdin)
-    _notify("waiting", hook, hook["message"])
+    _notify("waiting", hook["message"])
 
 
 def agent_permission() -> None:
@@ -253,27 +255,42 @@ def _announce_voice_reply(hook: dict[str, Any], answer: str) -> None:
     turn that took in the spoken request has ended (a request typed ahead into a busy agent is
     taken in by the turn that is still running, or by the next one). One turn answers every
     request it took in at once, so each room (under its voice route) hears it only once."""
+    config = load_config(config_dir() / CONFIG_FILE_NAME)
+    if config.voice is None:
+        return
     session_id = os.environ[SESSION_ENV]
-    if not expected_replies(session_id):
+    now = time.time()
+    if not expected_replies(config.voice, session_id, now):
         return
     turns = read_turns(Path(hook["transcript_path"]), 1)
     if not turns:
         return
-    taken = take_in_replies(session_id, turns[-1])
+    taken = take_in_replies(config.voice, session_id, turns[-1], now)
     if not taken:
         return
-    config = load_config(config_dir() / CONFIG_FILE_NAME)
-    assert config.voice is not None and config.announce is not None
-    # All requests of a session are to the same agent.
-    agent = taken[0].agent
+    assert config.announce is not None
+    agent = _agent_name(config)
     text = listening_paragraph(answer) or config.voice.no_summary_line.format(agent=agent)
     for room, route in dict.fromkeys((reply.room, reply.route) for reply in taken):
         announce(config.announce, config_dir(), room, [text], agent, route)
 
 
-def _notify(kind: str, hook: dict[str, Any], text: str) -> None:
+def _agent_name(config: Config) -> str:
+    """The name of the agent whose hook runs, from its session: the folder it was started in (with
+    its suffix), not the one it stands in right now (the hook's cwd, e.g. a memory folder)."""
+    session_id = os.environ[SESSION_ENV]
+    sessions = SessionManager(
+        config.tmux.socket_name, config.agents, config.terminal, Path.home(), time.time
+    )
+    session = sessions.by_id(session_id)
+    if session is None:
+        raise SessionNotFoundError(session_id)
+    return session.name
+
+
+def _notify(kind: str, text: str) -> None:
     config = load_config(config_dir() / CONFIG_FILE_NAME)
-    message = agent_message(kind, os.environ[SESSION_ENV], Path(hook["cwd"]).name, text)
+    message = agent_message(kind, os.environ[SESSION_ENV], _agent_name(config), text)
     deliver(message, config.push)
 
 

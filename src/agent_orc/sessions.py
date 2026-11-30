@@ -232,6 +232,9 @@ class SessionManager:
             raise SessionError(result.stderr.strip())
         return [self._parse_line(line) for line in result.stdout.splitlines()]
 
+    def by_id(self, session_id: str) -> AgentSession | None:
+        return next((s for s in self.list() if s.id == session_id), None)
+
     def find(self, path: Path, terminal: bool, suffix: str | None) -> AgentSession | None:
         """The folder's agent with this suffix (None: the first one), or the folder's terminal."""
         return next(
@@ -491,7 +494,7 @@ class SessionManager:
         return result.stdout.rstrip("\n")
 
     def stop(self, session_id: str) -> None:
-        session = next((s for s in self.list() if s.id == session_id), None)
+        session = self.by_id(session_id)
         if session is None:
             raise SessionNotFoundError(session_id)
         self._exit_by_itself(session)
@@ -510,7 +513,7 @@ class SessionManager:
         self.type_line(session.id, profile.exit_command)
         deadline = time.monotonic() + self._terminal.exit_wait_seconds
         while time.monotonic() < deadline:
-            current = next((s for s in self.list() if s.id == session.id), None)
+            current = self.by_id(session.id)
             if current is None or not current.running:
                 return
             time.sleep(EXIT_POLL_SECONDS)
