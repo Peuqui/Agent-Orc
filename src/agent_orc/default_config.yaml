@@ -161,7 +161,7 @@ dictation:
 #   # What the speech settings call this output.
 #   label: TTS-Suite
 
-# Speaking to an agent on the Echo Dot ("Hallo Orc, ..."): AIfred posts what was said to
+# Speaking to an agent on the Echo Dot ("Hallo Agent Ork, ..."): AIfred posts what was said to
 # POST /api/voice with the token below; the Echo asks back which agent it understood and the text
 # is typed in after a spoken yes. Needs "announce". Remove the leading "#" to switch it on.
 # voice:
@@ -177,15 +177,22 @@ dictation:
 #   recording_days: 7
 #   # How well a spoken name must match an agent's folder name (0 to 1).
 #   name_similarity: 0.75
-#   yes_words: [ja, jawohl, richtig, genau]
+#   # From this match on a named agent gets the text without the question back (asking only
+#   # checks whom it is for). Leave it out to always ask.
+#   send_without_asking_from: 0.9
+#   # Parakeet (STT-Suite) picks the language itself and writes a short "Ja" as "Yeah"; "yes" in
+#   # quotes, unquoted YAML reads it as true.
+#   yes_words: [ja, jawohl, richtig, genau, yeah, "yes"]
 #   # After a no the text is kept and the agent is asked for again; a cancel word drops it.
 #   no_words: [nein, falsch]
 #   cancel_words: [abbrechen, vergiss]
-#   ask_line: "An {agent}, richtig? Sag Hallo Orc, ja oder Hallo Orc, nein."
+#   # What the Echo listens for (set on the Echo for the agent "orc"); the lines name it as {wake}.
+#   wake_phrase: "Hallo Agent Ork"
+#   ask_line: "An {agent}, richtig? Sag {wake}, ja oder {wake}, nein."
 #   sent_line: "Gesendet an {agent}."
 #   sent_busy_line: "{agent} arbeitet noch und meldet sich, wenn er fertig ist."
 #   discarded_line: "Verworfen."
-#   which_agent_line: "Welcher Agent dann? Sag Hallo Orc und den Namen."
+#   which_agent_line: "Welcher Agent dann? Sag {wake} und den Namen."
 #   no_agent_line: "Ich weiß nicht, an welchen Agenten. Nenne den Namen zuerst."
 #   no_summary_line: "{agent} ist fertig."
 

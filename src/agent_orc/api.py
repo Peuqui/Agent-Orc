@@ -10,6 +10,7 @@ import os
 import re
 import socket
 import subprocess
+import threading
 import time
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -2988,7 +2989,7 @@ def create_app(
             agent=agent.name if agent else None,
             request=decision.text,
             score=decision.score,
-            source=asked_id if decision.action is Action.SEND else None,
+            source=asked_id if decision.action is Action.SEND and decision.answered else None,
         )
         append_entry(entry, config.voice.keep_entries)
         store_recording(entry.id, recording)
@@ -3001,10 +3002,18 @@ def create_app(
             first = asked_id if asked_action is Action.WHICH_AGENT else entry.id
             voice_asked[room] = (first, decision.action)
         name = agent.name if agent else ""
-        spoken = lines[decision.action].format(agent=name)
-        announcing.announce(
-            config.announce, config_dir(), room, [spoken], name or announcing.APP_SPEAKER
-        )
+        spoken = lines[decision.action].format(agent=name, wake=config.voice.wake_phrase)
+        # The answer goes back at once, the line is spoken afterwards: AIfred plays it on the Echo
+        # only once the round that brought this request has ended, and that round waits for this
+        # answer. Spoken first, both waited for each other until AIfred gave up after its timeout
+        # and noted a failure that was none (30.11.2026). A failed announcement ends the thread
+        # with its traceback in the log.
+        threading.Thread(
+            target=announcing.announce,
+            args=(config.announce, config_dir(), room, [spoken], name or announcing.APP_SPEAKER),
+            daemon=True,
+            name="voice-announce",
+        ).start()
         return {"action": decision.action.value, "agent": name or None}
 
     @app.get("/api/voice/{entry_id}/audio", dependencies=authenticated)

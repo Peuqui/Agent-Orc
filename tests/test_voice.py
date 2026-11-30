@@ -3,6 +3,7 @@
 import io
 import json
 import os
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -43,7 +44,7 @@ VOICE_TOKEN = "voice-secret"
 ANSWERED = 1791367205
 
 
-def voice_config() -> VoiceConfig:
+def voice_config(send_without_asking_from: float | None = None) -> VoiceConfig:
     return VoiceConfig(
         token_file="voice-token",
         window_minutes=10,
@@ -51,10 +52,12 @@ def voice_config() -> VoiceConfig:
         keep_entries=3,
         recording_days=7,
         name_similarity=0.75,
+        send_without_asking_from=send_without_asking_from,
         yes_words=["ja", "richtig"],
         no_words=["nein"],
         cancel_words=["abbrechen"],
-        ask_line="An {agent}, richtig?",
+        wake_phrase="Hallo Agent Ork",
+        ask_line="An {agent}, richtig? Sag {wake}, ja.",
         sent_line="Gesendet an {agent}.",
         sent_busy_line="{agent} arbeitet noch.",
         discarded_line="Verworfen.",
@@ -142,6 +145,42 @@ def test_while_asking_for_the_agent_a_refusal_drops_the_text_and_a_request_repla
     assert (replaced.agent, replaced.text) == (AGENTS[1], "baue das")
 
 
+def test_a_name_heard_well_sends_at_once_and_one_heard_badly_or_not_at_all_asks() -> None:
+    # Asking back only checks whom it is for: a name heard this well needs no check.
+    router = VoiceRouter(voice_config(send_without_asking_from=0.9))
+    sent = router.handle("buero", "Whisper starte neu", AGENTS, NOW)
+    assert (sent.action, sent.agent, sent.text, sent.answered) == (
+        Action.SEND,
+        AGENTS[0],
+        "starte neu",
+        False,
+    )
+    # Nothing waits for a yes afterwards: a yes is a request of its own again.
+    assert router.handle("buero", "ja", AGENTS, NOW + 10).action is Action.ASK
+    # A name heard only roughly (between name_similarity and the bound) is asked about.
+    rough = router.handle("buero", "Vispa mach das", AGENTS, NOW + 20)
+    assert rough.score is not None and 0.75 <= rough.score < 0.9
+    assert (rough.action, rough.agent) == (Action.ASK, AGENTS[0])
+    # No name: the last one that answered is a guess, so it is asked about.
+    guessed = VoiceRouter(voice_config(send_without_asking_from=0.9)).handle(
+        "buero", "wie ist der Stand", AGENTS, NOW
+    )
+    assert (guessed.action, guessed.agent, guessed.score) == (Action.ASK, AGENTS[0], None)
+
+
+def test_after_a_no_a_name_heard_well_sends_the_first_sentence_at_once() -> None:
+    router = VoiceRouter(voice_config(send_without_asking_from=0.9))
+    router.handle("buero", "wie ist der Stand", AGENTS, NOW)
+    router.handle("buero", "nein", AGENTS, NOW + 10)
+    sent = router.handle("buero", "Agent Orc", AGENTS, NOW + 20)
+    assert (sent.action, sent.agent, sent.text, sent.answered) == (
+        Action.SEND,
+        AGENTS[1],
+        "wie ist der Stand",
+        True,
+    )
+
+
 def test_cancel_drops_an_open_question_for_good() -> None:
     router = VoiceRouter(voice_config())
     router.handle("buero", "Whisper starte neu", AGENTS, NOW)
@@ -179,7 +218,13 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return home
 
 
-def voice_client(home: Path, socket_name: str, clock: FakeClock, aifred_url: str) -> TestClient:
+def voice_client(
+    home: Path,
+    socket_name: str,
+    clock: FakeClock,
+    aifred_url: str,
+    send_without_asking_from: float | None = None,
+) -> TestClient:
     raw: dict[str, Any] = yaml.safe_load(default_config_text())
     raw["server"]["cookie_secure"] = False
     raw["files"]["base_dir"] = str(home / "projects")
@@ -191,7 +236,7 @@ def voice_client(home: Path, socket_name: str, clock: FakeClock, aifred_url: str
         "timeout_seconds": 5,
         "label": "Echo",
     }
-    raw["voice"] = voice_config().model_dump()
+    raw["voice"] = voice_config(send_without_asking_from).model_dump()
     raw["agents"] = {
         "listener": {
             "label": "Listener",
@@ -264,15 +309,15 @@ def test_what_is_said_reaches_the_agent_only_after_the_spoken_yes(
 
     asked = say(client, "starte die Tests")
     assert asked.json() == {"action": "asked", "agent": "whisper"}
-    assert FakeAifred.spoken[-1] == {
+    assert spoken_line(1) == {
         "room": "testraum",
-        "texts": ["An whisper, richtig?"],
+        "texts": ["An whisper, richtig? Sag Hallo Agent Ork, ja."],
         "speaker": "whisper",
     }
     assert "starte die Tests" not in client.get(f"/api/sessions/{session_id}/text").json()["text"]
 
     assert say(client, "ja").json() == {"action": "sent", "agent": "whisper"}
-    assert FakeAifred.spoken[-1]["texts"] == ["Gesendet an whisper."]
+    assert spoken_line(2)["texts"] == ["Gesendet an whisper."]
     # Its next answer is announced in that room.
     assert expected_reply(session_id) == ("testraum", "starte die Tests")
     # The request is kept with the sentence as it was recognised, to compare with what was meant.
@@ -291,6 +336,34 @@ def test_what_is_said_reaches_the_agent_only_after_the_spoken_yes(
         time.sleep(0.1)
     else:
         pytest.fail("the text did not reach the agent")
+
+
+def spoken_line(count: int) -> dict[str, Any]:
+    """The newest announcement once there are `count`: the line is spoken after the answer."""
+    for _ in range(50):
+        if len(FakeAifred.spoken) >= count:
+            return FakeAifred.spoken[-1]
+        time.sleep(0.1)
+    pytest.fail(f"no announcement number {count}")
+
+
+def test_the_answer_does_not_wait_for_the_spoken_line(
+    home: Path, socket_name: str, clock: FakeClock, aifred: str
+) -> None:
+    # AIfred plays the line only after the round on the Echo has ended, and that round waits for
+    # this answer: waiting for the line, both waited for each other (30.11.2026).
+    clock.now = ANSWERED + 60.0
+    client = voice_client(home, socket_name, clock, aifred)
+    assert client.post("/api/login", json={"password": "x" * 16}).status_code == 204
+    start_listener(client, home)
+    FakeAifred.hold = threading.Event()
+    started = time.monotonic()
+    asked = say(client, "starte die Tests")
+    assert asked.json() == {"action": "asked", "agent": "whisper"}
+    assert time.monotonic() - started < 2
+    assert FakeAifred.spoken == []
+    FakeAifred.hold.set()
+    assert spoken_line(1)["texts"] == ["An whisper, richtig? Sag Hallo Agent Ork, ja."]
 
 
 def test_only_aifred_with_the_token_may_speak_to_the_agents(
@@ -425,6 +498,23 @@ def test_a_request_sent_after_a_no_keeps_the_sentence_it_was_first_said_in(
     assert spoken["score"] is None
 
 
+def test_a_request_sent_at_once_is_its_own_sentence_even_with_a_question_open(
+    home: Path, socket_name: str, clock: FakeClock, aifred: str
+) -> None:
+    clock.now = ANSWERED + 60.0
+    client = voice_client(home, socket_name, clock, aifred, send_without_asking_from=0.9)
+    assert client.post("/api/login", json={"password": "x" * 16}).status_code == 204
+    session_id = start_listener(client, home)
+    # A question is open (no name: asked back), then a new request names the agent well.
+    assert say(client, "starte die Tests").json()["action"] == "asked"
+    assert say(client, "Whisper baue das").json() == {"action": "sent", "agent": "whisper"}
+    assert spoken_line(2)["texts"] == ["Gesendet an whisper."]
+    # It is kept with the sentence it was said in, not with the one the open question was about.
+    [spoken] = client.get(f"/api/sessions/{session_id}/voice").json()
+    assert (spoken["heard"], spoken["request"]) == ("Whisper baue das", "baue das")
+    assert spoken["score"] == 1.0
+
+
 def test_an_agent_at_work_says_so_and_what_was_said_waits_for_it(
     home: Path, socket_name: str, clock: FakeClock, aifred: str
 ) -> None:
@@ -434,8 +524,9 @@ def test_an_agent_at_work_says_so_and_what_was_said_waits_for_it(
     session_id = start_listener(client, home)
     store_activity(session_id, busy=True)
     say(client, "starte die Tests")
+    spoken_line(1)
     say(client, "ja")
-    assert FakeAifred.spoken[-1]["texts"] == ["whisper arbeitet noch."]
+    assert spoken_line(2)["texts"] == ["whisper arbeitet noch."]
     assert expected_reply(session_id) == ("testraum", "starte die Tests")
 
 

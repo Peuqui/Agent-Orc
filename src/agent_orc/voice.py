@@ -53,6 +53,8 @@ class Decision:
     text: str = ""
     # How well the spoken name matched the agent's; None when no name was spoken.
     score: float | None = None
+    # It answers the room's open question: its text is the sentence that question was about.
+    answered: bool = False
 
 
 @dataclass(frozen=True)
@@ -108,7 +110,7 @@ class VoiceRouter:
             return Decision(Action.DISCARD, pending.agent, pending.text)
         if pending.agent is not None:
             if word in self._config.yes_words:
-                return Decision(Action.SEND, pending.agent, pending.text)
+                return Decision(Action.SEND, pending.agent, pending.text, answered=True)
             if word in self._config.no_words:
                 self._pending[room] = _Pending(None, pending.text, self._expiry(now))
                 return Decision(Action.WHICH_AGENT, text=pending.text)
@@ -118,7 +120,7 @@ class VoiceRouter:
         score, named = self._best_match(text, len(text.split()), agents)
         if named is None or score < self._config.name_similarity:
             return None
-        return self._confirm(room, named, pending.text, now, score)
+        return self._confirm(room, named, pending.text, now, score, answered=True)
 
     def _ask(self, room: str, text: str, agents: list[VoiceAgent], now: float) -> Decision:
         score, named, request = self._address(text, agents)
@@ -128,10 +130,21 @@ class VoiceRouter:
         return self._confirm(room, agent, request, now, score)
 
     def _confirm(
-        self, room: str, agent: VoiceAgent, text: str, now: float, score: float | None
+        self,
+        room: str,
+        agent: VoiceAgent,
+        text: str,
+        now: float,
+        score: float | None,
+        answered: bool = False,
     ) -> Decision:
+        """Send at once when the name was heard well enough, else ask back whether it is this
+        agent."""
+        sure_from = self._config.send_without_asking_from
+        if score is not None and sure_from is not None and score >= sure_from:
+            return Decision(Action.SEND, agent, text, score, answered)
         self._pending[room] = _Pending(agent, text, self._expiry(now))
-        return Decision(Action.ASK, agent, text, score)
+        return Decision(Action.ASK, agent, text, score, answered)
 
     def _expiry(self, now: float) -> float:
         return now + self._config.confirm_minutes * 60

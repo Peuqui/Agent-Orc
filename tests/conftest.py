@@ -5,7 +5,7 @@ import subprocess
 import threading
 import uuid
 from collections.abc import Iterator
-from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -185,6 +185,9 @@ class FakeAifred(BaseHTTPRequestHandler):
     """Knows one room, "testraum"; keeps what it was asked to say."""
 
     spoken: list[dict[str, Any]] = []
+    # Set by a test: an announcement is answered only once it is set (AIfred playing it only after
+    # the round on the Echo has ended).
+    hold: threading.Event | None = None
 
     def _answer(self, status: int, body: dict[str, Any]) -> None:
         self.send_response(status)
@@ -211,6 +214,8 @@ class FakeAifred(BaseHTTPRequestHandler):
         elif any(len(text) > MAX_CHARS for text in body["texts"]):
             self._answer(413, {"detail": "too long"})
         else:
+            if self.hold is not None:
+                self.hold.wait(10)
             self.spoken.append(body)
             self._answer(200, {"success": True, "rooms": ["testraum"]})
 
@@ -221,7 +226,8 @@ class FakeAifred(BaseHTTPRequestHandler):
 @pytest.fixture
 def aifred() -> Iterator[str]:
     FakeAifred.spoken = []
-    server = HTTPServer(("127.0.0.1", 0), FakeAifred)
+    FakeAifred.hold = None
+    server = ThreadingHTTPServer(("127.0.0.1", 0), FakeAifred)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{server.server_port}/api"
     server.shutdown()

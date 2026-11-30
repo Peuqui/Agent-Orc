@@ -253,11 +253,17 @@ class VoiceConfig(StrictModel):
     recording_days: int
     # How well a spoken name must match an agent's folder name (0 to 1).
     name_similarity: float
+    # From this match on (0 to 1) a named agent gets the text without the question back: asking only
+    # checks whom it is for, and a name heard this well needs no check. None: always ask.
+    send_without_asking_from: float | None = None
     yes_words: list[str]
     no_words: list[str]
     # Drops what was said instead of asking for another agent.
     cancel_words: list[str]
-    # Spoken to the room; {agent} is the agent's name.
+    # What the Echo listens for before a request to Agent-Orc. Set on the Echo (FreeEchoDot2, its
+    # wake words, for the agent "orc"); here only so the lines can name it as {wake}.
+    wake_phrase: str
+    # Spoken to the room; {agent} is the agent's name, {wake} the wake phrase.
     ask_line: str
     sent_line: str
     # Said instead when the agent is still at work: what was said waits in its input.
