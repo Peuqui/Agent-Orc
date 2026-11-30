@@ -893,8 +893,8 @@ def create_app(
     # What waits for a spoken yes, per room; gone when the server restarts, which is fine: the
     # user just says it again.
     voice_router = VoiceRouter(config.voice) if config.voice is not None else None
-    # Per room: the log entry of the sentence a question is about, and what was done last.
-    voice_asked: dict[str, tuple[str | None, Action]] = {}
+    # Per room: the log entry of the sentence the open question is about.
+    voice_asked: dict[str, str | None] = {}
 
     def find_session(session_id: str) -> AgentSession | None:
         return next((s for s in sessions.list() if s.id == session_id), None)
@@ -2960,9 +2960,10 @@ def create_app(
         route: Annotated[str | None, Form()] = None,
     ) -> dict[str, str | None]:
         """What the user said on an Echo Dot after the wake word, as words (the form fields) and
-        as the recording (a WAV): the Echo asks back which agent it understood and the text is
-        typed into that agent after a spoken yes. `wake`: the phrase the user said to the Echo,
-        which the spoken lines name; it is set on the Echo only, so it comes with every request.
+        as the recording (a WAV): the text is typed into the agent named, at once when its name
+        was heard well enough, else after the Echo has asked back and heard a yes. `wake`: the
+        phrase the user said to the Echo, which the spoken lines name; it is set on the Echo only,
+        so it comes with every request.
         `route`: the name AIfred gave the voice route this came through; every line spoken for
         this request, and the agent's later answer, is announced under it, so AIfred keeps the
         whole conversation in one session."""
@@ -2982,17 +2983,20 @@ def create_app(
             Action.WHICH_AGENT: config.voice.which_agent_line,
             Action.NO_AGENT: config.voice.no_agent_line,
         }
+        request = decision.text
         if decision.action is Action.SEND and decision.agent is not None:
             working = find_session(decision.agent.id)
             if working is not None and session_busy(working):
                 lines[Action.SEND] = config.voice.sent_busy_line
-            # The agent sees that this was spoken (see VoiceConfig.typed_prefix); the reply hook
-            # recognizes the request by exactly what was typed.
-            typed = config.voice.typed_prefix.format(room=room) + decision.text
-            sessions.type_line(decision.agent.id, typed)
-            expect_reply(decision.agent.id, decision.agent.name, room, typed, route)
+            # The agent sees that this was spoken (see VoiceConfig.typed_prefix). The reply hook
+            # and the answers (spokenAs) recognize the request by exactly what was typed.
+            request = config.voice.typed_prefix.format(room=room) + decision.text
+            sessions.type_line(decision.agent.id, request)
+            expect_reply(decision.agent.id, decision.agent.name, room, request, route)
         agent = decision.agent
-        asked_id, asked_action = voice_asked.pop(room, (None, None))
+        asked_id = voice_asked.pop(room, None)
+        # What answers the open question is about the sentence that question was about.
+        about_id = asked_id if decision.answered else None
         entry = new_entry(
             now,
             room=room,
@@ -3000,20 +3004,15 @@ def create_app(
             action=decision.action.value,
             agent_id=agent.id if agent else None,
             agent=agent.name if agent else None,
-            request=decision.text,
+            request=request,
             score=decision.score,
-            source=asked_id if decision.action is Action.SEND and decision.answered else None,
+            source=about_id if decision.action is Action.SEND else None,
         )
         append_entry(entry, config.voice.keep_entries)
         store_recording(entry.id, recording)
         drop_old_recordings(now, config.voice.recording_days)
-        # The sentence a question is about; after a no the name asked for belongs to the sentence
-        # said first, a yes is about the sentence its question was.
-        if decision.action is Action.WHICH_AGENT:
-            voice_asked[room] = (asked_id, decision.action)
-        elif decision.action is Action.ASK:
-            first = asked_id if asked_action is Action.WHICH_AGENT else entry.id
-            voice_asked[room] = (first, decision.action)
+        if decision.action in (Action.ASK, Action.WHICH_AGENT):
+            voice_asked[room] = about_id if decision.answered else entry.id
         name = agent.name if agent else ""
         spoken = lines[decision.action].format(agent=name, wake=wake)
         # The answer goes back at once, the line is spoken afterwards: AIfred plays it on the Echo

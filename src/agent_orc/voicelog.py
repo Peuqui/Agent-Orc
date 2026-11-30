@@ -26,7 +26,8 @@ class VoiceEntry:
     action: str
     agent_id: str | None
     agent: str | None
-    # The text for the agent, without its name.
+    # The text for the agent, without its name; once sent, as it was typed in (with
+    # VoiceConfig.typed_prefix): the answers find the request it started by that text.
     request: str
     # How well the spoken name matched; None when none was spoken.
     score: float | None

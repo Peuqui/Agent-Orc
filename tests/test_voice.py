@@ -337,9 +337,13 @@ def test_what_is_said_reaches_the_agent_only_after_the_spoken_yes(
     assert expected_replies(session_id) == [
         ExpectedReply("whisper", "testraum", "[Sprache · testraum] starte die Tests", None)
     ]
-    # The request is kept with the sentence as it was recognised, to compare with what was meant.
+    # The request is kept with the sentence as it was recognised, to compare with what was meant,
+    # and as it was typed in: the answers find the turn it started by that text (spokenAs).
     [spoken] = client.get(f"/api/sessions/{session_id}/voice").json()
-    assert (spoken["heard"], spoken["request"]) == ("starte die Tests", "starte die Tests")
+    assert (spoken["heard"], spoken["request"]) == (
+        "starte die Tests",
+        "[Sprache · testraum] starte die Tests",
+    )
     assert spoken["score"] is None
     # What was said is kept as it was recorded, for the answers to play.
     assert spoken["recording"] is True
@@ -774,9 +778,34 @@ def test_a_request_sent_after_a_no_keeps_the_sentence_it_was_first_said_in(
     ]
     assert actions == ["asked", "which_agent", "asked", "sent"]
     [spoken] = client.get(f"/api/sessions/{session_id}/voice").json()
-    assert (spoken["heard"], spoken["request"]) == ("starte die Tests", "starte die Tests")
+    assert (spoken["heard"], spoken["request"]) == (
+        "starte die Tests",
+        "[Sprache · testraum] starte die Tests",
+    )
     # The name was spoken alone, in the second sentence: the first one carries no name score.
     assert spoken["score"] is None
+
+
+def test_a_new_request_after_a_no_is_kept_with_its_own_sentence(
+    home: Path, socket_name: str, clock: FakeClock, aifred: str
+) -> None:
+    # After the no, the user does not name an agent for the first sentence but says a new request
+    # with a name: the question that follows and its yes are about the new sentence.
+    clock.now = ANSWERED + 60.0
+    client = voice_client(home, socket_name, clock, aifred)
+    assert client.post("/api/login", json={"password": "x" * 16}).status_code == 204
+    session_id = start_listener(client, home)
+    actions = [
+        say(client, text).json()["action"]
+        for text in ("starte die Tests", "nein", "Whisper baue das", "ja")
+    ]
+    assert actions == ["asked", "which_agent", "asked", "sent"]
+    [spoken] = client.get(f"/api/sessions/{session_id}/voice").json()
+    assert (spoken["heard"], spoken["request"]) == (
+        "Whisper baue das",
+        "[Sprache · testraum] baue das",
+    )
+    assert spoken["score"] == 1.0
 
 
 def test_a_request_sent_at_once_is_its_own_sentence_even_with_a_question_open(
@@ -792,7 +821,10 @@ def test_a_request_sent_at_once_is_its_own_sentence_even_with_a_question_open(
     assert spoken_line(2)["texts"] == ["Gesendet an whisper."]
     # It is kept with the sentence it was said in, not with the one the open question was about.
     [spoken] = client.get(f"/api/sessions/{session_id}/voice").json()
-    assert (spoken["heard"], spoken["request"]) == ("Whisper baue das", "baue das")
+    assert (spoken["heard"], spoken["request"]) == (
+        "Whisper baue das",
+        "[Sprache · testraum] baue das",
+    )
     assert spoken["score"] == 1.0
 
 

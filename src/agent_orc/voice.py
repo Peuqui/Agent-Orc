@@ -1,6 +1,7 @@
 """Speaking to an agent through an Echo Dot: AIfred hands over what was said after the wake word
-("Hallo Orc, ..."); Agent-Orc finds the agent, has the Echo ask back whom it understood, and types
-the text into that agent only after a spoken yes.
+(set on the Echo, e.g. "Hallo Agent Ork, ..."); Agent-Orc finds the agent and types the text into
+it at once when the name was heard well enough (VoiceConfig.send_without_asking_from), else only
+after the Echo has asked back whom it understood and the user said yes.
 
 The decision is made here without a model: words in, a decision out. Speaking and typing are
 done by the caller.
@@ -20,10 +21,10 @@ from agent_orc.state import state_dir, write_atomically
 
 MAX_NAME_WORDS = 4
 _NOT_LETTERS = re.compile(r"[\W_]+")
-# The parts of a folder name: words, camel case humps, numbers ("FreeEchoDot2": Free Echo Dot 2).
 # Agents end an answer with a paragraph for listening that starts with this (the same marker the
 # web app reads aloud: LISTEN_MARKER in speechText.ts).
 LISTEN_MARKER = "🔊"
+# The parts of a folder name: words, camel case humps, numbers ("FreeEchoDot2": Free Echo Dot 2).
 _NAME_PART = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|\d+")
 
 
@@ -53,7 +54,8 @@ class Decision:
     text: str = ""
     # How well the spoken name matched the agent's; None when no name was spoken.
     score: float | None = None
-    # It answers the room's open question: its text is the sentence that question was about.
+    # It answers the room's open question (yes, no, a name, cancel): its text is the sentence that
+    # question was about.
     answered: bool = False
 
 
@@ -107,16 +109,16 @@ class VoiceRouter:
         """What the user said to an open question; None if it was no answer to it."""
         word = _first_word(text)
         if word in self._config.cancel_words:
-            return Decision(Action.DISCARD, pending.agent, pending.text)
+            return Decision(Action.DISCARD, pending.agent, pending.text, answered=True)
         if pending.agent is not None:
             if word in self._config.yes_words:
                 return Decision(Action.SEND, pending.agent, pending.text, answered=True)
             if word in self._config.no_words:
                 self._pending[room] = _Pending(None, pending.text, self._expiry(now))
-                return Decision(Action.WHICH_AGENT, text=pending.text)
+                return Decision(Action.WHICH_AGENT, text=pending.text, answered=True)
             return None
         if word in self._config.no_words:
-            return Decision(Action.DISCARD, text=pending.text)
+            return Decision(Action.DISCARD, text=pending.text, answered=True)
         score, named = self._best_match(text, len(text.split()), agents)
         if named is None or score < self._config.name_similarity:
             return None
