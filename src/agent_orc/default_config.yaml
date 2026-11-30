@@ -161,7 +161,7 @@ dictation:
 #   # What the speech settings call this output.
 #   label: TTS-Suite
 
-# Speaking to an agent on the Echo Dot ("Hey Orc, ..."): AIfred posts what was said to
+# Speaking to an agent on the Echo Dot ("Hallo Orc, ..."): AIfred posts what was said to
 # POST /api/voice with the token below; the Echo asks back which agent it understood and the text
 # is typed in after a spoken yes. Needs "announce". Remove the leading "#" to switch it on.
 # voice:
@@ -181,11 +181,11 @@ dictation:
 #   # After a no the text is kept and the agent is asked for again; a cancel word drops it.
 #   no_words: [nein, falsch]
 #   cancel_words: [abbrechen, vergiss]
-#   ask_line: "An {agent}, richtig? Sag Hey Orc, ja oder Hey Orc, nein."
+#   ask_line: "An {agent}, richtig? Sag Hallo Orc, ja oder Hallo Orc, nein."
 #   sent_line: "Gesendet an {agent}."
 #   sent_busy_line: "{agent} arbeitet noch und meldet sich, wenn er fertig ist."
 #   discarded_line: "Verworfen."
-#   which_agent_line: "Welcher Agent dann? Sag Hey Orc und den Namen."
+#   which_agent_line: "Welcher Agent dann? Sag Hallo Orc und den Namen."
 #   no_agent_line: "Ich weiß nicht, an welchen Agenten. Nenne den Namen zuerst."
 #   no_summary_line: "{agent} ist fertig."
 

@@ -1,5 +1,5 @@
 """Speaking to an agent through an Echo Dot: AIfred hands over what was said after the wake word
-("Hey Orc, ..."); Agent-Orc finds the agent, has the Echo ask back whom it understood, and types
+("Hallo Orc, ..."); Agent-Orc finds the agent, has the Echo ask back whom it understood, and types
 the text into that agent only after a spoken yes.
 
 The decision is made here without a model: words in, a decision out. Speaking and typing are
