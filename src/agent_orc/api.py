@@ -2987,7 +2987,7 @@ def create_app(
             if working is not None and session_busy(working):
                 lines[Action.SEND] = config.voice.sent_busy_line
             sessions.type_line(decision.agent.id, decision.text)
-            expect_reply(decision.agent.id, room, decision.text, route)
+            expect_reply(decision.agent.id, decision.agent.name, room, decision.text, route)
         agent = decision.agent
         asked_id, asked_action = voice_asked.pop(room, (None, None))
         entry = new_entry(
