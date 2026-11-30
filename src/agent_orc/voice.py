@@ -9,7 +9,7 @@ done by the caller.
 import difflib
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from enum import Enum
 from pathlib import Path
 
@@ -200,30 +200,42 @@ class ExpectedReply:
     route: str | None
 
 
+def expected_replies(session_id: str) -> list[ExpectedReply]:
+    """The requests spoken to the agent that are not answered yet, oldest first."""
+    path = _reply_file(session_id)
+    if not path.is_file():
+        return []
+    return [ExpectedReply(**entry) for entry in json.loads(path.read_text(encoding="utf-8"))]
+
+
+def _store_replies(session_id: str, replies: list[ExpectedReply]) -> None:
+    path = _reply_file(session_id)
+    if replies:
+        write_atomically(path, json.dumps([asdict(reply) for reply in replies]))
+    else:
+        path.unlink()
+
+
 def expect_reply(
     session_id: str, agent: str, room: str, text: str, route: str | None = None
 ) -> None:
     """The agent (by its name) got this request spoken in this room: the answer that takes it in is
     announced there, under the same voice route as the request and in the agent's name (the hook
     that sees the answer only knows where the agent stands right now, not who was spoken to). A
-    file, since that hook is a process of its own."""
-    write_atomically(
-        _reply_file(session_id),
-        json.dumps({"agent": agent, "room": room, "text": text, "route": route}),
+    list in a file, since that hook is a process of its own and a second request may come before
+    the first is answered."""
+    _store_replies(
+        session_id, [*expected_replies(session_id), ExpectedReply(agent, room, text, route)]
     )
 
 
-def expected_reply(session_id: str) -> ExpectedReply | None:
-    """The request spoken to the agent that is not answered yet."""
-    path = _reply_file(session_id)
-    if not path.is_file():
-        return None
-    expected = json.loads(path.read_text(encoding="utf-8"))
-    return ExpectedReply(expected["agent"], expected["room"], expected["text"], expected["route"])
-
-
-def answered_reply(session_id: str) -> None:
-    _reply_file(session_id).unlink()
+def take_in_replies(session_id: str, turn: Turn) -> list[ExpectedReply]:
+    """The open requests this turn took in, no longer open; the others wait for a later turn."""
+    replies = expected_replies(session_id)
+    taken = [reply for reply in replies if took_in(turn, reply.text)]
+    if taken:
+        _store_replies(session_id, [reply for reply in replies if reply not in taken])
+    return taken
 
 
 def took_in(turn: Turn, text: str) -> bool:

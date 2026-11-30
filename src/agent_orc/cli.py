@@ -65,7 +65,7 @@ from agent_orc.push import agent_message, deliver
 from agent_orc.schedule import mark_limited
 from agent_orc.sessions import SESSION_ENV
 from agent_orc.setup import run_setup
-from agent_orc.voice import answered_reply, expected_reply, listening_paragraph, took_in
+from agent_orc.voice import expected_replies, listening_paragraph, take_in_replies
 
 
 def set_password() -> None:
@@ -251,19 +251,24 @@ def agent_tool_done() -> None:
 def _announce_voice_reply(hook: dict[str, Any], answer: str) -> None:
     """An agent spoken to on the Echo answers there, with its paragraph for listening, once the
     turn that took in the spoken request has ended (a request typed ahead into a busy agent is
-    taken in by the turn that is still running, or by the next one)."""
+    taken in by the turn that is still running, or by the next one). One turn answers every
+    request it took in at once, so each room (under its voice route) hears it only once."""
     session_id = os.environ[SESSION_ENV]
-    expected = expected_reply(session_id)
-    if expected is None:
+    if not expected_replies(session_id):
         return
     turns = read_turns(Path(hook["transcript_path"]), 1)
-    if not turns or not took_in(turns[-1], expected.text):
+    if not turns:
         return
-    answered_reply(session_id)
+    taken = take_in_replies(session_id, turns[-1])
+    if not taken:
+        return
     config = load_config(config_dir() / CONFIG_FILE_NAME)
     assert config.voice is not None and config.announce is not None
-    text = listening_paragraph(answer) or config.voice.no_summary_line.format(agent=expected.agent)
-    announce(config.announce, config_dir(), expected.room, [text], expected.agent, expected.route)
+    # All requests of a session are to the same agent.
+    agent = taken[0].agent
+    text = listening_paragraph(answer) or config.voice.no_summary_line.format(agent=agent)
+    for room, route in dict.fromkeys((reply.room, reply.route) for reply in taken):
+        announce(config.announce, config_dir(), room, [text], agent, route)
 
 
 def _notify(kind: str, hook: dict[str, Any], text: str) -> None:

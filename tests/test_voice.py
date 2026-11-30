@@ -5,6 +5,7 @@ import json
 import os
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -24,9 +25,8 @@ from agent_orc.voice import (
     ExpectedReply,
     VoiceAgent,
     VoiceRouter,
-    answered_reply,
     expect_reply,
-    expected_reply,
+    expected_replies,
     listening_paragraph,
 )
 from agent_orc.voicelog import (
@@ -334,9 +334,9 @@ def test_what_is_said_reaches_the_agent_only_after_the_spoken_yes(
     assert say(client, "ja").json() == {"action": "sent", "agent": "whisper"}
     assert spoken_line(2)["texts"] == ["Gesendet an whisper."]
     # Its next answer is announced in that room.
-    assert expected_reply(session_id) == ExpectedReply(
-        "whisper", "testraum", "[Sprache · testraum] starte die Tests", None
-    )
+    assert expected_replies(session_id) == [
+        ExpectedReply("whisper", "testraum", "[Sprache · testraum] starte die Tests", None)
+    ]
     # The request is kept with the sentence as it was recognised, to compare with what was meant.
     [spoken] = client.get(f"/api/sessions/{session_id}/voice").json()
     assert (spoken["heard"], spoken["request"]) == ("starte die Tests", "starte die Tests")
@@ -405,9 +405,9 @@ def test_every_line_for_a_routed_request_and_the_agents_answer_carry_its_route(
     assert say(client, "ja", route="orc").json()["action"] == "sent"
     assert spoken_line(2)["route"] == "orc"
     # The answer the hook announces later is a process of its own: the route travels with the room.
-    assert expected_reply(session_id) == ExpectedReply(
-        "whisper", "testraum", "[Sprache · testraum] starte die Tests", "orc"
-    )
+    assert expected_replies(session_id) == [
+        ExpectedReply("whisper", "testraum", "[Sprache · testraum] starte die Tests", "orc")
+    ]
 
     config_file = tmp_path / "config" / "agent-orc" / "config.yaml"
     raw: dict[str, Any] = yaml.safe_load(default_config_text())
@@ -480,12 +480,14 @@ def test_the_paragraph_for_listening_is_the_last_marked_one() -> None:
     assert listening_paragraph("Nur Text, ohne Absatz zum Hören.") is None
 
 
-def test_a_reply_is_expected_until_it_is_answered(home: Path) -> None:
-    assert expected_reply("a-1") is None
+def test_replies_are_expected_in_the_order_the_requests_were_spoken(home: Path) -> None:
+    assert expected_replies("a-1") == []
     expect_reply("a-1", "whisper", "testraum", "starte neu")
-    assert expected_reply("a-1") == ExpectedReply("whisper", "testraum", "starte neu", None)
-    answered_reply("a-1")
-    assert expected_reply("a-1") is None
+    expect_reply("a-1", "whisper", "küche", "wie ist der Stand", "orc")
+    assert expected_replies("a-1") == [
+        ExpectedReply("whisper", "testraum", "starte neu", None),
+        ExpectedReply("whisper", "küche", "wie ist der Stand", "orc"),
+    ]
 
 
 def transcript_of(path: Path, *records: dict[str, Any]) -> Path:
@@ -559,19 +561,19 @@ def test_the_agent_spoken_to_answers_in_the_room_with_its_paragraph_for_listenin
     assert FakeAifred.spoken == [
         {"room": "testraum", "texts": ["Es sind drei Dateien."], "speaker": "whisper"}
     ]
-    assert expected_reply("whisper-1") is None
+    assert expected_replies("whisper-1") == []
 
     # Typed ahead into a busy agent: the turn that ends first has not taken it in yet.
     expect_reply("whisper-1", "whisper", "testraum", "wie ist der Stand")
     waiting = typed("wie ist der Stand", 4)[:2]
     transcript_of(transcript, user("lange Aufgabe", 3), *waiting[:1])
     finish("🔊 Die lange Aufgabe ist fertig.")
-    assert len(FakeAifred.spoken) == 1 and expected_reply("whisper-1") is not None
+    assert len(FakeAifred.spoken) == 1 and expected_replies("whisper-1") != []
     # The next turn takes it in; its answer is announced, here one without paragraph for listening.
     transcript_of(transcript, user("lange Aufgabe", 3), *typed("wie ist der Stand", 4))
     finish("Nur Text.")
     assert FakeAifred.spoken[-1]["texts"] == ["whisper ist fertig."]
-    assert expected_reply("whisper-1") is None
+    assert expected_replies("whisper-1") == []
 
 
 def test_the_answer_to_a_routed_request_is_announced_under_its_route(
@@ -610,6 +612,108 @@ def test_the_answer_to_a_routed_request_is_announced_under_its_route(
     assert FakeAifred.spoken == [
         {"room": "testraum", "texts": ["Drei."], "speaker": "whisper", "route": "orc"}
     ]
+
+
+def announcing_hook(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, aifred: str
+) -> Callable[[list[dict[str, Any]], str], None]:
+    """Runs the hook at the end of a turn of the agent `whisper-1`: it gets the records of the
+    transcript at that moment and the answer."""
+    raw: dict[str, Any] = yaml.safe_load(default_config_text())
+    raw["announce"] = {
+        "url": aifred,
+        "token_file": "announce-token",
+        "max_chars": MAX_CHARS,
+        "timeout_seconds": 5,
+        "label": "Echo",
+    }
+    raw["voice"] = voice_config().model_dump()
+    (tmp_path / "config" / "agent-orc" / "config.yaml").write_text(
+        yaml.safe_dump(raw), encoding="utf-8"
+    )
+    monkeypatch.setenv(SESSION_ENV, "whisper-1")
+    transcript = tmp_path / "t.jsonl"
+
+    def finish(records: list[dict[str, Any]], answer: str) -> None:
+        transcript_of(transcript, *records)
+        stop = {
+            "cwd": "/w/whisper",
+            "transcript_path": str(transcript),
+            "last_assistant_message": answer,
+        }
+        monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(stop)))
+        cli.agent_idle()
+
+    return finish
+
+
+def prompt_record(text: str, second: int) -> dict[str, Any]:
+    return {
+        "type": "user",
+        "uuid": f"u{second}",
+        "timestamp": f"2026-10-07T10:00:{second:02d}Z",
+        "message": {"content": text},
+    }
+
+
+def test_a_second_request_to_the_agent_does_not_replace_the_first(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, aifred: str
+) -> None:
+    finish = announcing_hook(tmp_path, monkeypatch, aifred)
+    expect_reply("whisper-1", "whisper", "testraum", "erste Aufgabe")
+    expect_reply("whisper-1", "whisper", "testraum", "zweite Aufgabe")
+
+    # The turn that took in only the first answers only that one; the second stays open.
+    finish([prompt_record("erste Aufgabe", 1)], "🔊 Erste ist fertig.")
+    assert FakeAifred.spoken == [
+        {"room": "testraum", "texts": ["Erste ist fertig."], "speaker": "whisper"}
+    ]
+    assert expected_replies("whisper-1") == [
+        ExpectedReply("whisper", "testraum", "zweite Aufgabe", None)
+    ]
+
+    # A later turn takes in the second one.
+    finish([prompt_record("zweite Aufgabe", 2)], "🔊 Zweite ist fertig.")
+    assert [line["texts"] for line in FakeAifred.spoken] == [
+        ["Erste ist fertig."],
+        ["Zweite ist fertig."],
+    ]
+    assert expected_replies("whisper-1") == []
+
+
+def test_one_turn_that_took_in_two_requests_for_a_room_announces_once(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, aifred: str
+) -> None:
+    finish = announcing_hook(tmp_path, monkeypatch, aifred)
+    expect_reply("whisper-1", "whisper", "testraum", "erste Aufgabe", "orc")
+    expect_reply("whisper-1", "whisper", "testraum", "zweite Aufgabe", "orc")
+
+    finish(
+        [prompt_record("erste Aufgabe", 1), *typed("zweite Aufgabe", 2)],
+        "🔊 Beide sind fertig.",
+    )
+    assert FakeAifred.spoken == [
+        {"room": "testraum", "texts": ["Beide sind fertig."], "speaker": "whisper", "route": "orc"}
+    ]
+    assert expected_replies("whisper-1") == []
+
+
+def test_one_turn_that_took_in_requests_from_two_rooms_announces_in_each_under_its_route(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, aifred: str
+) -> None:
+    finish = announcing_hook(tmp_path, monkeypatch, aifred)
+    expect_reply("whisper-1", "whisper", "testraum", "erste Aufgabe", "orc")
+    expect_reply("whisper-1", "whisper", "küche", "zweite Aufgabe")
+
+    finish(
+        [prompt_record("erste Aufgabe", 1), *typed("zweite Aufgabe", 2)],
+        "🔊 Beide sind fertig.",
+    )
+    assert FakeAifred.spoken == [
+        {"room": "testraum", "texts": ["Beide sind fertig."], "speaker": "whisper", "route": "orc"},
+        {"room": "küche", "texts": ["Beide sind fertig."], "speaker": "whisper"},
+    ]
+    assert expected_replies("whisper-1") == []
 
 
 @pytest.mark.parametrize(
@@ -704,9 +808,9 @@ def test_an_agent_at_work_says_so_and_what_was_said_waits_for_it(
     spoken_line(1)
     say(client, "ja")
     assert spoken_line(2)["texts"] == ["whisper arbeitet noch."]
-    assert expected_reply(session_id) == ExpectedReply(
-        "whisper", "testraum", "[Sprache · testraum] starte die Tests", None
-    )
+    assert expected_replies(session_id) == [
+        ExpectedReply("whisper", "testraum", "[Sprache · testraum] starte die Tests", None)
+    ]
 
 
 def entry_of(agent_id: str | None, action: str, source: str | None = None) -> Any:

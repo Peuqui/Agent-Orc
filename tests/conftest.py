@@ -182,7 +182,7 @@ MAX_CHARS = 50
 
 
 class FakeAifred(BaseHTTPRequestHandler):
-    """Knows one room, "testraum"; keeps what it was asked to say."""
+    """Knows the room "testraum" (and "küche" for announcements); keeps what it was asked to say."""
 
     spoken: list[dict[str, Any]] = []
     # Set by a test: an announcement is answered only once it is set (AIfred playing it only after
@@ -209,7 +209,7 @@ class FakeAifred(BaseHTTPRequestHandler):
         if not self._allowed():
             return
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        if body["room"] not in ("testraum", "*"):
+        if body["room"] not in ("testraum", "küche", "*"):
             self._answer(404, {"detail": "unknown room"})
         elif any(len(text) > MAX_CHARS for text in body["texts"]):
             self._answer(413, {"detail": "too long"})
