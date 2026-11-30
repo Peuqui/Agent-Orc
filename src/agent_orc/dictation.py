@@ -55,9 +55,13 @@ class ServiceStatus:
 
     gpu: str
     cpu: str
+    # A GPU worker on the machine the service runs on ("cuda" dictations use only that GPU).
     gpu_loaded: bool
+    # A GPU worker on any machine (an "auto" dictation may run on another machine's GPU).
+    gpu_loaded_any: bool
     cpu_loaded: bool
-    # Seconds until the idle GPU worker ends itself; None when the service never unloads it.
+    # Seconds until the first idle GPU worker on any machine ends itself; None when none of them
+    # ever unloads.
     gpu_ttl_remaining_seconds: float | None
 
 
@@ -73,12 +77,19 @@ def service_status(config: DictationConfig) -> ServiceStatus | None:
             status = json.load(response)
     except (urllib.error.URLError, TimeoutError):
         return None
+    workers = status["gpu_workers"]
+    expiries = [
+        worker["ttl_remaining_seconds"]
+        for worker in workers
+        if worker["ttl_remaining_seconds"] is not None
+    ]
     return ServiceStatus(
         _configured(status, "gpu"),
         _configured(status, "cpu"),
-        status["gpu_loaded"],
+        any(worker["host"] == status["machine"] for worker in workers),
+        bool(workers),
         status["cpu_loaded"],
-        status.get("gpu_ttl_remaining_seconds"),
+        min(expiries, default=None),
     )
 
 

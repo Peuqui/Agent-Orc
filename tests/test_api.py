@@ -1340,6 +1340,7 @@ def test_dictation(config: Config, clock: FakeClock, fake_stt: FakeStt) -> None:
             "gpu": "whisper large-v3",
             "cpu": "parakeet int8",
             "gpu_loaded": False,
+            "gpu_loaded_any": True,
             "cpu_loaded": True,
             "gpu_ttl_remaining_seconds": 1794,
         },

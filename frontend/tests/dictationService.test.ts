@@ -1,12 +1,19 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createServiceHost, type DictationServiceState } from '../src/dictationService.ts'
+import { createServiceHost, dictationOnGpu, type DictationServiceState } from '../src/dictationService.ts'
 
 function stateWith(gpuLoaded: boolean, ttl: number | null = null): DictationServiceState {
   return {
     language: 'de',
     stt: true,
-    service: { gpu: 'parakeet', cpu: 'parakeet', gpu_loaded: gpuLoaded, cpu_loaded: true, gpu_ttl_remaining_seconds: ttl },
+    service: {
+      gpu: 'parakeet',
+      cpu: 'parakeet',
+      gpu_loaded: gpuLoaded,
+      gpu_loaded_any: gpuLoaded,
+      cpu_loaded: true,
+      gpu_ttl_remaining_seconds: ttl,
+    },
   }
 }
 
@@ -90,4 +97,31 @@ test('an error of the service goes to the error display, nobody is told a state'
   await host.refresh()
   assert.equal(errors.length, 1)
   assert.equal(told, 0)
+})
+
+test('a worker on another machine alone starts the timer too', async (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] })
+  let asked = 0
+  const foreign = stateWith(false, 60)
+  foreign.service!.gpu_loaded_any = true
+  const host = createServiceHost(async () => {
+    asked++
+    return foreign
+  }, failOnError)
+  await host.refresh()
+  context.mock.timers.tick(61_000)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(asked, 2)
+})
+
+test('the GPU mark: cpu never, cuda the own machine, auto any machine', () => {
+  const ownOnly = stateWith(true).service!
+  const foreignOnly = { ...ownOnly, gpu_loaded: false, gpu_loaded_any: true }
+  const none = { ...ownOnly, gpu_loaded: false, gpu_loaded_any: false }
+  assert.equal(dictationOnGpu('cpu', ownOnly), false)
+  assert.equal(dictationOnGpu('cuda', ownOnly), true)
+  assert.equal(dictationOnGpu('cuda', foreignOnly), false)
+  assert.equal(dictationOnGpu('auto', foreignOnly), true)
+  assert.equal(dictationOnGpu('auto', none), false)
+  assert.equal(dictationOnGpu('auto', null), false)
 })

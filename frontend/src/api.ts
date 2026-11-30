@@ -160,10 +160,12 @@ export interface Turn {
 export interface DictationService {
   gpu: string
   cpu: string
-  /** Whether a model sits in the memory of that device right now (the GPU worker ends itself when idle). */
+  /** Whether a GPU worker sits on the machine of the service (the only GPU a "cuda" dictation uses). */
   gpu_loaded: boolean
+  /** Whether a GPU worker sits on any machine (an "auto" dictation may run on another machine's GPU). */
+  gpu_loaded_any: boolean
   cpu_loaded: boolean
-  /** Seconds until the idle GPU worker ends itself; null when the service never unloads it. */
+  /** Seconds until the first idle GPU worker on any machine ends itself; null when none of them ever does. */
   gpu_ttl_remaining_seconds: number | null
 }
 

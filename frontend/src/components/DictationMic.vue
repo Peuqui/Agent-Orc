@@ -17,12 +17,11 @@ const props = defineProps<{ dictation: Dictation }>()
 const busy = computed(() => props.dictation.state === 'transcribing')
 const shown = computed(() => props.dictation.active || busy.value)
 const phase = computed<BadgePhase>(() => (props.dictation.active ? 'listening' : busy.value ? 'transcribing' : 'ready'))
-// The GPU is shown while the service has a model there and the dictation may use it (GPU or automatic); its look
-// (the plate, grey while it is transcribed) is the STT-Suite's source for the button (assets/dictation-badge/badge.css).
-// The badge stands 2 px inside the button, so the mark overlaps only the badge's corner.
-const onGpu = computed(
-  () => props.dictation.engine === 'stt-suite' && props.dictation.device !== 'cpu' && props.dictation.gpuLoaded,
-)
+// The GPU is shown while a GPU holds a model that the dictation may use: with GPU the service's own machine's, with
+// automatic any machine's (dictationOnGpu); its look (the plate, grey while it is transcribed) is the STT-Suite's
+// source for the button (assets/dictation-badge/badge.css). The badge stands 2 px inside the button, so the mark
+// overlaps only the badge's corner.
+const onGpu = computed(() => props.dictation.onGpu)
 const pointer = dictationPointer()
 // Where the pointer pressed the microphone: the badge starts there.
 let pressedAt = { x: 0, y: 0 }

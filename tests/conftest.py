@@ -56,6 +56,18 @@ class FakeStt:
         self.answer: dict[str, Any] = {"text": " Hallo Welt ", "device": "cpu"}
         self.bodies: list[bytes] = []
         self.url = ""
+        # The loaded GPU workers GET /status reports: the own machine's and other machines'.
+        self.gpu_workers: list[dict[str, Any]] = [gpu_worker("Aragon", 1794)]
+
+
+def gpu_worker(host: str, ttl_remaining_seconds: float | None) -> dict[str, Any]:
+    return {
+        "host": host,
+        "engine": "whisper",
+        "model": "large-v3",
+        "busy": False,
+        "ttl_remaining_seconds": ttl_remaining_seconds,
+    }
 
 
 @pytest.fixture
@@ -73,9 +85,9 @@ def fake_stt() -> Iterator[FakeStt]:
                 "cpu_quality": "int8",
                 "gpu_model": "large-v3",
                 "cpu_model": "medium",
-                "gpu_loaded": False,
+                "machine": "Mini",
+                "gpu_workers": fake.gpu_workers,
                 "cpu_loaded": True,
-                "gpu_ttl_remaining_seconds": 1794,
             }
             body = json.dumps(status).encode()
             self.send_response(200)

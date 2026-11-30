@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, ref, type UnwrapNestedRefs } from 'vue'
-import { api } from '../api'
+import { api, type DictationService } from '../api'
 import { transcribeForAgent } from '../dictationHost'
-import { refreshDictationService, watchDictationService } from '../dictationService'
+import { dictationOnGpu, refreshDictationService, watchDictationService } from '../dictationService'
 import { useSettings, type DictationEngine } from './useSettings'
 import { loadSignals, playSignal } from '../sounds'
 
@@ -57,15 +57,15 @@ export function useDictation(
   // The service's state, the same for every field of the tab (dictationService.ts). Unknown until the server's
   // settings have arrived.
   const stt = ref<boolean | null>(null)
-  // Whether the service has a model on the GPU: a dictation from any field may load it (with "auto" the
-  // service decides where a dictation runs) or find it gone.
-  const gpuLoaded = ref(false)
+  // The service's state of the GPU workers: a dictation from any field may load one (with "auto" the service
+  // decides on which machine a dictation runs) or find it gone.
+  const service = ref<DictationService | null>(null)
   const language = ref('')
   onScopeDispose(
     watchDictationService((settings) => {
       stt.value = settings.stt
       language.value = settings.language
-      gpuLoaded.value = settings.service?.gpu_loaded ?? false
+      service.value = settings.service
     }),
   )
   // Kept when the STT-Suite failed, so the dictation is not lost: it can be sent again, e.g. on the CPU.
@@ -94,6 +94,8 @@ export function useDictation(
     if (stt.value === null) return null
     return stt.value ? dictationEngine.value : 'browser'
   })
+  // Whether a dictation now may run on a GPU that holds a model (the mark on the button).
+  const onGpu = computed(() => engine.value === 'stt-suite' && dictationOnGpu(device.value, service.value))
   const microphone = computed(
     () => engine.value === 'stt-suite' || (engine.value === 'browser' && hasBrowserRecognition),
   )
@@ -249,7 +251,7 @@ export function useDictation(
     state,
     active,
     device,
-    gpuLoaded,
+    onGpu,
     engine,
     microphone,
     failedAudio,

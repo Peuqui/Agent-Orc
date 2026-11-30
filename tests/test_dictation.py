@@ -10,7 +10,7 @@ from agent_orc.dictation import (
     service_status,
     transcribe,
 )
-from tests.conftest import FakeStt
+from tests.conftest import FakeStt, gpu_worker
 
 AUDIO = b"\x1a\x45\xdf\xa3 not really opus"
 
@@ -47,10 +47,53 @@ def test_the_service_settings_show_what_the_engine_uses(fake_stt: FakeStt) -> No
         gpu="whisper large-v3",
         cpu="parakeet int8",
         gpu_loaded=False,
+        gpu_loaded_any=True,
         cpu_loaded=True,
         gpu_ttl_remaining_seconds=1794,
     )
     assert service_status(dictation_config("http://127.0.0.1:9")) is None
+
+
+def test_a_gpu_worker_on_another_machine_counts_only_as_loaded_anywhere(fake_stt: FakeStt) -> None:
+    fake_stt.gpu_workers = [gpu_worker("Aragon", 90)]
+    status = service_status(dictation_config(fake_stt.url))
+    assert status is not None
+    assert (status.gpu_loaded, status.gpu_loaded_any, status.gpu_ttl_remaining_seconds) == (
+        False,
+        True,
+        90,
+    )
+
+
+def test_the_own_gpu_worker_is_loaded_on_the_machine_of_the_service(fake_stt: FakeStt) -> None:
+    fake_stt.gpu_workers = [gpu_worker("Mini", 300)]
+    status = service_status(dictation_config(fake_stt.url))
+    assert status is not None
+    assert (status.gpu_loaded, status.gpu_loaded_any) == (True, True)
+
+
+def test_the_gpu_ttl_is_the_smallest_over_all_machines_ignoring_never(fake_stt: FakeStt) -> None:
+    fake_stt.gpu_workers = [
+        gpu_worker("Mini", None),
+        gpu_worker("Aragon", 500),
+        gpu_worker("Pi", 120),
+    ]
+    status = service_status(dictation_config(fake_stt.url))
+    assert status is not None and status.gpu_ttl_remaining_seconds == 120
+
+
+def test_no_gpu_ttl_when_no_worker_ever_unloads_or_none_is_loaded(fake_stt: FakeStt) -> None:
+    fake_stt.gpu_workers = [gpu_worker("Mini", None), gpu_worker("Aragon", None)]
+    status = service_status(dictation_config(fake_stt.url))
+    assert status is not None and status.gpu_ttl_remaining_seconds is None
+    fake_stt.gpu_workers = []
+    status = service_status(dictation_config(fake_stt.url))
+    assert status is not None
+    assert (status.gpu_loaded, status.gpu_loaded_any, status.gpu_ttl_remaining_seconds) == (
+        False,
+        False,
+        None,
+    )
 
 
 def test_full_gpu_is_reported_not_switched_to_cpu(fake_stt: FakeStt) -> None:
