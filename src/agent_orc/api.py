@@ -2953,15 +2953,22 @@ def create_app(
 
     @app.post("/api/voice", dependencies=[Depends(require_voice_token)])
     async def voice(
-        room: Annotated[str, Form()], text: Annotated[str, Form()], audio: UploadFile
+        room: Annotated[str, Form()],
+        text: Annotated[str, Form()],
+        audio: UploadFile,
+        route: Annotated[str | None, Form()] = None,
     ) -> dict[str, str | None]:
         """What the user said on an Echo Dot after the wake word, as words (the form fields) and
         as the recording (a WAV): the Echo asks back which agent it understood and the text is
-        typed into that agent after a spoken yes."""
+        typed into that agent after a spoken yes. `route`: the name AIfred gave the voice route
+        this came through; every line spoken for this request, and the agent's later answer, is
+        announced under it, so AIfred keeps the whole conversation in one session."""
         recording = await audio.read()
-        return await asyncio.to_thread(handle_voice, room, text, recording)
+        return await asyncio.to_thread(handle_voice, room, text, recording, route)
 
-    def handle_voice(room: str, text: str, recording: bytes) -> dict[str, str | None]:
+    def handle_voice(
+        room: str, text: str, recording: bytes, route: str | None
+    ) -> dict[str, str | None]:
         assert config.voice is not None and config.announce is not None and voice_router is not None
         now = clock()
         decision = voice_router.handle(room, text, voice_agents(), now)
@@ -2977,7 +2984,7 @@ def create_app(
             if working is not None and session_busy(working):
                 lines[Action.SEND] = config.voice.sent_busy_line
             sessions.type_line(decision.agent.id, decision.text)
-            expect_reply(decision.agent.id, room, decision.text)
+            expect_reply(decision.agent.id, room, decision.text, route)
         agent = decision.agent
         asked_id, asked_action = voice_asked.pop(room, (None, None))
         entry = new_entry(
@@ -3010,7 +3017,14 @@ def create_app(
         # with its traceback in the log.
         threading.Thread(
             target=announcing.announce,
-            args=(config.announce, config_dir(), room, [spoken], name or announcing.APP_SPEAKER),
+            args=(
+                config.announce,
+                config_dir(),
+                room,
+                [spoken],
+                name or announcing.APP_SPEAKER,
+                route,
+            ),
             daemon=True,
             name="voice-announce",
         ).start()

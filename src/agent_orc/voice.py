@@ -189,19 +189,32 @@ def _reply_file(session_id: str) -> Path:
     return state_dir() / "voice-replies" / session_id
 
 
-def expect_reply(session_id: str, room: str, text: str) -> None:
+@dataclass(frozen=True)
+class ExpectedReply:
+    """A request spoken to an agent that is not answered yet: where, what, and through which voice
+    route AIfred handed it over (`None`: through none)."""
+
+    room: str
+    text: str
+    route: str | None
+
+
+def expect_reply(session_id: str, room: str, text: str, route: str | None = None) -> None:
     """The agent got this request spoken in this room: the answer that takes it in is announced
-    there. A file, since the hook that sees the answer is a process of its own."""
-    write_atomically(_reply_file(session_id), json.dumps({"room": room, "text": text}))
+    there, under the same voice route as the request. A file, since the hook that sees the answer
+    is a process of its own."""
+    write_atomically(
+        _reply_file(session_id), json.dumps({"room": room, "text": text, "route": route})
+    )
 
 
-def expected_reply(session_id: str) -> tuple[str, str] | None:
-    """The room and the text of a request spoken to the agent that is not answered yet."""
+def expected_reply(session_id: str) -> ExpectedReply | None:
+    """The request spoken to the agent that is not answered yet."""
     path = _reply_file(session_id)
     if not path.is_file():
         return None
     expected = json.loads(path.read_text(encoding="utf-8"))
-    return expected["room"], expected["text"]
+    return ExpectedReply(expected["room"], expected["text"], expected["route"])
 
 
 def answered_reply(session_id: str) -> None:

@@ -61,11 +61,22 @@ def rooms(config: AnnounceConfig, directory: Path) -> list[str]:
 
 
 def announce(
-    config: AnnounceConfig, directory: Path, room: str, texts: list[str], speaker: str
+    config: AnnounceConfig,
+    directory: Path,
+    room: str,
+    texts: list[str],
+    speaker: str,
+    route: str | None = None,
 ) -> list[str]:
     """Queues the texts as ONE announcement for the room ("*": every room, "@group": a group), with
     a pause between them and the signal tones around the whole; `speaker` (an agent's name) is
     what AIfred records it under. Returns the rooms it went to, once AIfred has made the first
-    sentence of speech and queued it, not once it has been played."""
-    body = {"room": room, "texts": texts, "speaker": speaker}
+    sentence of speech and queued it, not once it has been played.
+
+    `route` (the voice route AIfred named when it handed over a spoken request): AIfred keeps the
+    announcement in that route's session of the room, with the rest of the conversation on it. Only
+    what belongs to a spoken request carries it; every other announcement stays without."""
+    body: dict[str, Any] = {"room": room, "texts": texts, "speaker": speaker}
+    if route is not None:
+        body["route"] = route
     return _request(config, directory, "/audio/announce", body)["rooms"]

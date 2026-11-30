@@ -256,9 +256,8 @@ def _announce_voice_reply(hook: dict[str, Any], answer: str) -> None:
     expected = expected_reply(session_id)
     if expected is None:
         return
-    room, request = expected
     turns = read_turns(Path(hook["transcript_path"]), 1)
-    if not turns or not took_in(turns[-1], request):
+    if not turns or not took_in(turns[-1], expected.text):
         return
     answered_reply(session_id)
     config = load_config(config_dir() / CONFIG_FILE_NAME)
@@ -267,7 +266,7 @@ def _announce_voice_reply(hook: dict[str, Any], answer: str) -> None:
     text = listening_paragraph(answer) or config.voice.no_summary_line.format(
         agent=agent, wake=config.voice.wake_phrase
     )
-    announce(config.announce, config_dir(), room, [text], agent)
+    announce(config.announce, config_dir(), expected.room, [text], agent, expected.route)
 
 
 def _notify(kind: str, hook: dict[str, Any], text: str) -> None:
