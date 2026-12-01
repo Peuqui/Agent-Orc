@@ -80,6 +80,23 @@ def lines_from_end(path: Path, limit: int) -> Iterator[str]:
             yield rest.decode("utf-8", errors="replace")
 
 
+def lines_after(path: Path, offset: int) -> Iterator[str]:
+    """The complete lines written to a file after it was `offset` bytes long. A line that was
+    being written at that moment began before and is left out, as is the last one while it is
+    still being written."""
+    with path.open("rb") as handle:
+        start = offset
+        if offset > 0:
+            handle.seek(offset - 1)
+            if handle.read(1) != b"\n":
+                handle.readline()
+                start = handle.tell()
+        handle.seek(start)
+        for line in handle:
+            if line.endswith(b"\n") and line.strip():
+                yield line.decode("utf-8", errors="replace")
+
+
 def transcript_entry(line: str, path: Path) -> dict[str, Any] | None:
     """The entry a line of a transcript holds; None for a line Claude could not finish writing (a
     full disk, a crash). Such a line can stand anywhere, as Claude goes on appending after it, and

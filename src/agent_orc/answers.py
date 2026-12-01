@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from agent_orc.history import lines_from_end, message_texts, transcript_entry
+from agent_orc.history import lines_after, lines_from_end, message_texts, transcript_entry
 
 # Read at most this much of the transcript's end per call (tool results can be large).
 SCAN_BYTES = 32 * 1024 * 1024
@@ -222,18 +222,18 @@ def _without_whitespace(text: str) -> str:
     return "".join(_typed_text(text).split())
 
 
-def typed_line_arrived(transcript: Path, text: str, since: str) -> bool:
-    """Whether the agent took `text`, typed at `since` or later (ISO time as Claude writes it,
-    UTC): as a request of its own (a "user" entry) or, while it works, queued (an "enqueue").
-    Claude writes the text as typed, so only whitespace is left out of the comparison (a dictation
-    often begins with a space, and the agent wraps long lines)."""
+def typed_line_arrived(transcript: Path, text: str, offset: int) -> bool:
+    """Whether the agent took `text`, typed when the transcript was `offset` bytes long: as a
+    request of its own (a "user" entry) or, while it works, queued (an "enqueue"). Only what was
+    written after the typing counts. By position, not by time: Claude appends some entries with
+    an earlier time (a hook's result with the time of its tool call, seen 11 s before a message
+    queued ahead of it). Claude writes the text as typed, so only whitespace is left out of the
+    comparison (a dictation often begins with a space, and the agent wraps long lines)."""
     wanted = _without_whitespace(text)
-    for line in lines_from_end(transcript, SCAN_BYTES):
+    for line in lines_after(transcript, offset):
         entry = transcript_entry(line, transcript)
         if entry is None or entry.get("isSidechain"):
             continue
-        if str(entry.get("timestamp", since)) < since:
-            return False
         if entry.get("type") == "user":
             arrived = _entry_text(entry)
         elif entry.get("type") == "queue-operation" and entry.get("operation") == "enqueue":

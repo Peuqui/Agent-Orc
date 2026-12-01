@@ -27,9 +27,14 @@ from agent_orc.sessions import (
 
 logger = logging.getLogger(__name__)
 
-# The agent's clock and the server's are the same, but Claude rounds the time of an entry to
-# milliseconds: a text typed at once is looked for from this long before the typing.
-CLOCK_MARGIN_SECONDS = 1
+
+@dataclass(frozen=True)
+class TranscriptMark:
+    """Where the agent's conversation stood right before the typing: what it writes in answer to
+    the text comes after this."""
+
+    path: Path | None
+    size: int
 
 
 @dataclass
@@ -44,7 +49,8 @@ class Undelivered:
 
 
 def claude_time(unix_seconds: float) -> str:
-    """A time the way Claude writes it to its transcript, so the two compare as text."""
+    """A time the way Claude writes it to its transcript (ISO, UTC), as the page reads all times
+    of a conversation."""
     moment = datetime.fromtimestamp(unix_seconds, UTC)
     return moment.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
@@ -76,10 +82,11 @@ class DeliveryWatch:
             self._sessions.type_line(session_id, line)
             return
         screen_before = self._sessions.text(session_id, 0)
+        mark = self._mark(session_id)
         typed_at = self._clock()
         self._sessions.type_line(session_id, line)
         threading.Thread(
-            target=self._watch, args=(session_id, line, typed_at, screen_before), daemon=True
+            target=self._watch, args=(session_id, line, typed_at, mark, screen_before), daemon=True
         ).start()
 
     def undelivered(self, session_id: str) -> list[Undelivered]:
@@ -104,18 +111,33 @@ class DeliveryWatch:
             and not line.startswith(UNRECORDED_PREFIXES)
         )
 
-    def _arrived(self, session_id: str, line: str, since: str) -> bool:
+    def _mark(self, session_id: str) -> TranscriptMark:
         transcript = self._transcript_of(session_id)
-        return transcript is not None and typed_line_arrived(transcript, line, since)
+        return TranscriptMark(transcript, 0 if transcript is None else transcript.stat().st_size)
 
-    def _watch(self, session_id: str, line: str, typed_at: float, screen_before: str) -> None:
-        since = claude_time(typed_at - CLOCK_MARGIN_SECONDS)
+    def _arrived(self, session_id: str, line: str, mark: TranscriptMark) -> bool:
+        transcript = self._transcript_of(session_id)
+        if transcript is None:
+            return False
+        # Another file than before the typing (a /clear, or the conversation's first message):
+        # all of it was written since.
+        offset = mark.size if transcript == mark.path else 0
+        return typed_line_arrived(transcript, line, offset)
+
+    def _watch(
+        self,
+        session_id: str,
+        line: str,
+        typed_at: float,
+        mark: TranscriptMark,
+        screen_before: str,
+    ) -> None:
         deadline = time.monotonic() + self._terminal.delivery_check_seconds
         while time.monotonic() < deadline:
-            if self._arrived(session_id, line, since):
+            if self._arrived(session_id, line, mark):
                 return
             time.sleep(self._terminal.delivery_poll_ms / MILLISECONDS_PER_SECOND)
-        if self._arrived(session_id, line, since):
+        if self._arrived(session_id, line, mark):
             return
         self._report_lost(session_id, line, typed_at, screen_before)
 

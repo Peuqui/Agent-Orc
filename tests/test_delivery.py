@@ -74,7 +74,7 @@ class Rig:
 
     def write_transcript(self, entries: list[dict[str, Any]]) -> None:
         self.transcript = self.folder / "conversation.jsonl"
-        self.transcript.write_text("\n".join(json.dumps(e) for e in entries), encoding="utf-8")
+        self.transcript.write_text("".join(json.dumps(e) + "\n" for e in entries), encoding="utf-8")
 
 
 @pytest.fixture
@@ -101,11 +101,20 @@ def wait_for(condition: Any) -> None:
 
 def test_a_line_found_in_the_conversation_leaves_no_notice(rig: Rig) -> None:
     session_id = rig.start("keeper")
-    rig.write_transcript([user_entry("Hallo Agent")])
+    rig.write_transcript([user_entry("Vorher")])
     rig.watch.type_line(session_id, "Hallo Agent")
+    # The agent writes what it took after the typing.
+    rig.write_transcript([user_entry("Vorher"), user_entry("Hallo Agent")])
     # Past the check time (1 s): a text not found would be listed by then.
     time.sleep(1.5)
     assert rig.watch.undelivered(session_id) == []
+
+
+def test_a_line_that_stood_there_before_the_typing_does_not_count(rig: Rig) -> None:
+    session_id = rig.start("keeper")
+    rig.write_transcript([user_entry("Hallo Agent")])
+    rig.watch.type_line(session_id, "Hallo Agent")
+    wait_for(lambda: rig.watch.undelivered(session_id))
 
 
 def test_a_line_not_in_the_conversation_is_kept_and_logged_with_both_screens(

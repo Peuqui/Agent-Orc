@@ -305,7 +305,16 @@ def test_waiting_messages_are_the_typed_ones_not_yet_taken(tmp_path: Path) -> No
     assert [(m.text, m.pending) for m in waiting] == [("Wartet noch", True)]
 
 
-SINCE = "2026-10-06T10:00:10.000Z"
+def typed_into(
+    path: Path, before: list[dict[str, Any]], after: list[dict[str, Any]]
+) -> tuple[Path, int]:
+    """A transcript with `before` written ahead of the typing and `after` since, and its length at
+    the typing."""
+    write(path, before)
+    offset = path.stat().st_size if before else 0
+    with path.open("a", encoding="utf-8") as handle:
+        handle.writelines(json.dumps(e) + "\n" for e in after)
+    return path, offset
 
 
 def typed_entry(content: Any, second: int, **extra: Any) -> dict[str, Any]:
@@ -321,51 +330,78 @@ def enqueued(content: str, second: int) -> dict[str, Any]:
     }
 
 
+EARLIER = [typed_entry("Vorher", 5)]
+
+
 def test_a_typed_line_is_found_as_the_request_the_agent_took(tmp_path: Path) -> None:
-    transcript = write(tmp_path / "t.jsonl", [typed_entry("Welcher Puck ist es?", 12)])
-    assert typed_line_arrived(transcript, "Welcher Puck ist es?", SINCE)
+    transcript, offset = typed_into(
+        tmp_path / "t.jsonl", EARLIER, [typed_entry("Welcher Puck ist es?", 12)]
+    )
+    assert typed_line_arrived(transcript, "Welcher Puck ist es?", offset)
 
 
 def test_whitespace_and_paste_marks_do_not_matter(tmp_path: Path) -> None:
-    transcript = write(
-        tmp_path / "t.jsonl",
-        [typed_entry("erste <pasted_content id=1>Zeile\nzweite</pasted_content> Zeile", 12)],
-    )
-    assert typed_line_arrived(transcript, "  erste  Zeile\n zweite Zeile ", SINCE)
+    pasted = typed_entry("erste <pasted_content id=1>Zeile\nzweite</pasted_content> Zeile", 12)
+    transcript, offset = typed_into(tmp_path / "t.jsonl", EARLIER, [pasted])
+    assert typed_line_arrived(transcript, "  erste  Zeile\n zweite Zeile ", offset)
 
 
 def test_a_line_typed_while_the_agent_works_is_found_as_queued(tmp_path: Path) -> None:
-    transcript = write(tmp_path / "t.jsonl", [enqueued("Ich würde das so machen", 12)])
-    assert typed_line_arrived(transcript, " Ich würde das so machen", SINCE)
+    transcript, offset = typed_into(
+        tmp_path / "t.jsonl", EARLIER, [enqueued("Ich würde das so machen", 12)]
+    )
+    assert typed_line_arrived(transcript, " Ich würde das so machen", offset)
+
+
+def test_an_entry_written_later_with_an_earlier_time_does_not_hide_it(tmp_path: Path) -> None:
+    # Seen 1.12.2026: a hook's result came after the queued text, with its tool call's time.
+    hook = {"type": "attachment", "timestamp": "2026-10-06T10:00:01.000Z", "attachment": {}}
+    transcript, offset = typed_into(
+        tmp_path / "t.jsonl", EARLIER, [enqueued("Ich würde das so machen", 12), hook]
+    )
+    assert typed_line_arrived(transcript, "Ich würde das so machen", offset)
 
 
 def test_a_request_with_content_blocks_is_found(tmp_path: Path) -> None:
     blocks = [{"type": "text", "text": "Mit Bild"}, {"type": "image", "source": {}}]
-    transcript = write(tmp_path / "t.jsonl", [typed_entry(blocks, 12)])
-    assert typed_line_arrived(transcript, "Mit Bild", SINCE)
+    transcript, offset = typed_into(tmp_path / "t.jsonl", EARLIER, [typed_entry(blocks, 12)])
+    assert typed_line_arrived(transcript, "Mit Bild", offset)
+
+
+def test_the_first_message_of_a_new_conversation_is_found(tmp_path: Path) -> None:
+    transcript, offset = typed_into(tmp_path / "t.jsonl", [], [typed_entry("Hallo", 12)])
+    assert typed_line_arrived(transcript, "Hallo", offset)
 
 
 def test_an_entry_from_before_the_typing_does_not_count(tmp_path: Path) -> None:
-    transcript = write(
-        tmp_path / "t.jsonl", [typed_entry("Dasselbe nochmal", 5), typed_entry("Anderes", 12)]
+    transcript, offset = typed_into(
+        tmp_path / "t.jsonl", [typed_entry("Dasselbe nochmal", 5)], [typed_entry("Anderes", 12)]
     )
-    assert not typed_line_arrived(transcript, "Dasselbe nochmal", SINCE)
+    assert not typed_line_arrived(transcript, "Dasselbe nochmal", offset)
+
+
+def test_a_line_being_written_at_the_typing_does_not_count(tmp_path: Path) -> None:
+    # The typing fell into the middle of an entry Claude was writing: that entry is older.
+    transcript = write(tmp_path / "t.jsonl", [typed_entry("Dasselbe nochmal", 5)])
+    middle = transcript.stat().st_size // 2
+    assert not typed_line_arrived(transcript, "Dasselbe nochmal", middle)
 
 
 def test_another_text_does_not_count(tmp_path: Path) -> None:
-    transcript = write(tmp_path / "t.jsonl", [typed_entry("Etwas anderes", 12)])
-    assert not typed_line_arrived(transcript, "Welcher Puck ist es?", SINCE)
+    transcript, offset = typed_into(
+        tmp_path / "t.jsonl", EARLIER, [typed_entry("Etwas anderes", 12)]
+    )
+    assert not typed_line_arrived(transcript, "Welcher Puck ist es?", offset)
 
 
 def test_a_subagent_entry_does_not_count(tmp_path: Path) -> None:
-    transcript = write(
-        tmp_path / "t.jsonl", [typed_entry("Welcher Puck ist es?", 12, isSidechain=True)]
+    transcript, offset = typed_into(
+        tmp_path / "t.jsonl", EARLIER, [typed_entry("Welcher Puck ist es?", 12, isSidechain=True)]
     )
-    assert not typed_line_arrived(transcript, "Welcher Puck ist es?", SINCE)
+    assert not typed_line_arrived(transcript, "Welcher Puck ist es?", offset)
 
 
 def test_an_assistant_entry_with_the_text_does_not_count(tmp_path: Path) -> None:
     said = entry("assistant", "a12", [{"type": "text", "text": "Welcher Puck ist es?"}])
-    assert not typed_line_arrived(
-        write(tmp_path / "t.jsonl", [said]), "Welcher Puck ist es?", SINCE
-    )
+    transcript, offset = typed_into(tmp_path / "t.jsonl", EARLIER, [said])
+    assert not typed_line_arrived(transcript, "Welcher Puck ist es?", offset)
