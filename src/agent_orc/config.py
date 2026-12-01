@@ -101,6 +101,14 @@ class TerminalConfig(StrictModel):
     # This long after the Enter the server looks whether the text left the agent's input field; if
     # not, it logs the screen and presses Enter once more, and looks again after the same time.
     submit_check_ms: int = 1000
+    # A line typed into an agent that keeps its conversation is looked for in that conversation
+    # (every delivery_poll_ms); not there after delivery_check_seconds, the page says the text
+    # did not arrive and the server logs what the screen showed. The wait is long because the
+    # agent writes the text only after its UserPromptSubmit hooks ran: measured over 690
+    # messages the entry stood there after 0.03 s (median) and 1.4 s (99 %), a few only after
+    # up to 43 s (hooks such as freeing the graphics cards run first).
+    delivery_check_seconds: int = 30
+    delivery_poll_ms: int = 1000
     text_history_lines: int
     # A long text goes into the agent in pieces of this many characters, a pause apart: Claude
     # Code takes one big chunk (about 800 characters on) for a paste and wraps it as pasted

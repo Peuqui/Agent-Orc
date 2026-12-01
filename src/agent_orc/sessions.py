@@ -64,7 +64,7 @@ NO_SERVER_MARKERS = ("no server running", "error connecting")
 INPUT_RULE_PREFIX = "──"
 # How much of a submitted text's end is looked for in the input field.
 SUBMIT_CHECK_TAIL_CHARS = 40
-# What tmux knows of a pane's terminal, logged when an Enter had no effect (_report_unsubmitted).
+# What tmux knows of a pane's terminal, logged when a text did not get through (see pane_state).
 PANE_STATE_FORMAT = (
     "alternate=#{alternate_on} mouse=#{mouse_any_flag} in_mode=#{pane_in_mode}"
     " input_off=#{pane_input_off} clients=#{session_attached}"
@@ -417,6 +417,13 @@ class SessionManager:
         self.press_enter(session_id)
         self._check_later(self._report_unsubmitted, session_id, line)
 
+    def pane_state(self, session_id: str) -> str:
+        """What tmux knows of the pane's terminal (logged when a text did not get through)."""
+        return self._tmux(
+            "display-message", "-p", "-t", exact_target(session_id), PANE_STATE_FORMAT,
+            check=False,
+        ).stdout.strip()  # fmt: skip
+
     def _check_later(self, check: Callable[[str, str], None], session_id: str, line: str) -> None:
         """Run `check` once the submit check time is over (on a thread of its own)."""
         timer = threading.Timer(
@@ -444,10 +451,6 @@ class SessionManager:
         screen = self._screen_of_session(session_id)
         if screen is None or not text_left_in_input(screen, line):
             return
-        state = self._tmux(
-            "display-message", "-p", "-t", exact_target(session_id), PANE_STATE_FORMAT,
-            check=False,
-        ).stdout.strip()  # fmt: skip
         logger.warning(
             "%s: Enter had no effect, text still in the input field after %s ms:\n%s\n"
             "Typed (exactly): %r\nPane: %s\nPressing Enter once more.",
@@ -455,7 +458,7 @@ class SessionManager:
             self._terminal.submit_check_ms,
             screen,
             line[:TYPED_LOG_CHARS],
-            state,
+            self.pane_state(session_id),
         )
         self.press_enter(session_id)
         self._check_later(self._report_retried, session_id, line)

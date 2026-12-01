@@ -145,6 +145,15 @@ export interface Interjection {
   pending: boolean
 }
 
+/** A text typed into the agent that did not show up in its conversation in time. */
+export interface Undelivered {
+  id: string
+  session_id: string
+  /** When it was typed (ISO, UTC). */
+  time: string
+  text: string
+}
+
 /** A request of the user and the texts the agent wrote in answer, the last one the summary. */
 export interface Turn {
   id: string
@@ -267,6 +276,8 @@ export interface AgentSession {
   transcript_version: string | null
   /** Typed while the agent works and not yet taken (Claude hands it over after the running step). */
   queued: Interjection[]
+  /** Typed and not found in the agent's conversation in time; the server never types it again. */
+  undelivered: Undelivered[]
   /** The folder's name, with the suffix of a further agent. */
   name: string
   /** The levels its slider offers: the profile's, or those of the chosen model. */
@@ -800,6 +811,9 @@ function createApi(host?: string | null) {
     /** The agent's answers up to this time were looked at (the server only goes forward). */
     markAnswersSeen: (sessionId: string, time: string) =>
       request<void>('PUT', `sessions/${encodeURIComponent(sessionId)}/answers-seen`, { body: { time } }),
+    /** The user took note of a text that did not arrive (idempotent: another device may have done so). */
+    dropUndelivered: (sessionId: string, id: string) =>
+      request<void>('DELETE', `sessions/${encodeURIComponent(sessionId)}/undelivered/${encodeURIComponent(id)}`),
     /** Types the message into the agent and submits it (the server types, then presses Enter). */
     sendMessage: (sessionId: string, text: string) =>
       request<void>('POST', `sessions/${encodeURIComponent(sessionId)}/message`, { body: { text } }).then(messageSent),

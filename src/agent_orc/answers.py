@@ -213,6 +213,38 @@ def request_queued(transcript: Path) -> bool:
     return bool(waiting)
 
 
+# Lines Claude Code does not write to the conversation as typed: a command ("/mcp" shows up only
+# after it ran, as "<command-name>") and the shell mode ("!ls").
+UNRECORDED_PREFIXES = ("/", "!")
+
+
+def _without_whitespace(text: str) -> str:
+    return "".join(_typed_text(text).split())
+
+
+def typed_line_arrived(transcript: Path, text: str, since: str) -> bool:
+    """Whether the agent took `text`, typed at `since` or later (ISO time as Claude writes it,
+    UTC): as a request of its own (a "user" entry) or, while it works, queued (an "enqueue").
+    Claude writes the text as typed, so only whitespace is left out of the comparison (a dictation
+    often begins with a space, and the agent wraps long lines)."""
+    wanted = _without_whitespace(text)
+    for line in lines_from_end(transcript, SCAN_BYTES):
+        entry = transcript_entry(line, transcript)
+        if entry is None or entry.get("isSidechain"):
+            continue
+        if str(entry.get("timestamp", since)) < since:
+            return False
+        if entry.get("type") == "user":
+            arrived = _entry_text(entry)
+        elif entry.get("type") == "queue-operation" and entry.get("operation") == "enqueue":
+            arrived = str(entry.get("content") or "")
+        else:
+            continue
+        if _without_whitespace(arrived) == wanted:
+            return True
+    return False
+
+
 # Pictures shown in the answers; anything else in a transcript is not served.
 IMAGE_TYPES = ("image/png", "image/jpeg", "image/gif", "image/webp")
 

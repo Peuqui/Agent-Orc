@@ -247,6 +247,7 @@ def test_everything_requires_login(anonymous: TestClient) -> None:
     for method, url in [
         ("GET", "/api/me"),
         ("GET", "/api/sessions"),
+        ("DELETE", "/api/sessions/x/undelivered/y"),
         ("GET", "/api/files?path=/"),
         ("GET", "/api/trash"),
         ("DELETE", "/api/trash"),
@@ -4286,3 +4287,40 @@ def test_the_hold_endpoints_need_the_login(
     assert anonymous.post("/api/gpu-orc/holds/grant", json=body).status_code == 401
     assert anonymous.post("/api/gpu-orc/holds/end", json=body).status_code == 401
     assert anonymous.post("/api/gpu-orc/holds/release", json=body).status_code == 401
+
+
+def test_a_message_that_does_not_arrive_is_listed_until_it_is_dropped(
+    config: Config, clock: FakeClock, home: Path
+) -> None:
+    # The fixture's agent writes no conversation, so nothing it is typed ever shows up there.
+    terminal = config.terminal.model_copy(
+        update={"delivery_check_seconds": 1, "delivery_poll_ms": 50}
+    )
+    config = config.model_copy(update={"terminal": terminal})
+    with TestClient(
+        create_app(config, new_credentials(PASSWORD), static_dir=None, clock=clock)
+    ) as client:
+        client.post("/api/login", json={"password": PASSWORD})
+        start = {
+            "profile": "talker_too",
+            "path": str(home / "projects"),
+            "resume": False,
+            "effort": None,
+            "ultracode": False,
+            "conversation": None,
+        }
+        session_id = client.post("/api/sessions", json=start).json()["id"]
+        assert client.get("/api/sessions").json()[0]["undelivered"] == []
+        client.post(f"/api/sessions/{session_id}/message", json={"text": "Hallo Agent"})
+        lost: list[dict[str, Any]] = []
+        for _ in range(100):
+            lost = client.get("/api/sessions").json()[0]["undelivered"]
+            if lost:
+                break
+            time.sleep(0.05)
+        assert [(u["session_id"], u["text"]) for u in lost] == [(session_id, "Hallo Agent")]
+        url = f"/api/sessions/{session_id}/undelivered/{lost[0]['id']}"
+        assert client.delete(url).status_code == 204
+        # Another device may have dismissed it a moment earlier.
+        assert client.delete(url).status_code == 204
+        assert client.get("/api/sessions").json()[0]["undelivered"] == []

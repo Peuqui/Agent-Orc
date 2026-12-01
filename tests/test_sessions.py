@@ -594,3 +594,11 @@ def test_start_resuming_in_folder_without_conversation_starts_a_new_one(
 ) -> None:
     session = manager.start("claude-like", workdir, resume=True)
     assert "started" in pane_command(socket_name, session.id)
+
+
+def test_the_pane_state_names_what_tmux_knows_of_the_terminal(
+    manager: SessionManager, workdir: Path
+) -> None:
+    session = manager.start("reader", workdir, resume=False)
+    state = manager.pane_state(session.id)
+    assert state.startswith("alternate=") and "clients=" in state and "size=" in state

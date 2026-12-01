@@ -152,6 +152,9 @@
   },
   "terminal": {
     "queued": "⏳ Waiting since {since}: “{text}”. The agent takes it after the running step. | ⏳ {count} messages waiting since {since}. The agent takes them after the running step.",
+    "undelivered": "⚠ Not delivered ({since}): “{text}”. The agent did not take the message; it is not sent again by itself.",
+    "undeliveredToField": "Into the field",
+    "undeliveredDiscard": "Discard",
     "back": "Back",
     "placeholder": "Message …",
     "send": "Send",

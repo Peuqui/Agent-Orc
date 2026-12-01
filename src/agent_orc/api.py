@@ -111,6 +111,7 @@ from agent_orc.context import (
     subagents_after_look,
     transcript_version,
 )
+from agent_orc.delivery import DeliveryWatch
 from agent_orc.dictation import (
     Device,
     DictationServiceError,
@@ -864,6 +865,15 @@ def create_app(
         raise ValueError("credentials are needed exactly when the server listens on a port")
     home = Path.home()
     sessions = SessionManager(config.tmux.socket_name, config.agents, config.terminal, home, clock)
+
+    def transcript_of(session_id: str) -> Path | None:
+        session = sessions.by_id(session_id)
+        return None if session is None else session_transcript(session)
+
+    delivery = DeliveryWatch(config.terminal, config.agents, sessions, transcript_of, clock)
+    # Every line the server types into an agent goes through here, so none escapes the check
+    # whether it arrived.
+    type_line = delivery.type_line
     # The folder set in the app wins over the config's (which is where a new installation starts).
     scope = AccessScope(
         read_base_dir() or config.files.base_dir,
@@ -1056,7 +1066,7 @@ def create_app(
         live = live_effort(session.profile)
         if session.running and live is not None:
             set_reasoning_live(
-                lambda line: sessions.type_line(session.id, line),
+                lambda line: type_line(session.id, line),
                 live,
                 previous,
                 reasoning,
@@ -1098,7 +1108,7 @@ def create_app(
             prompt = handover_prompt(settings.fresh_prompt)
         else:
             prompt = settings.prompt if nearly_full else settings.early_prompt
-        sessions.type_line(session.id, prompt)
+        type_line(session.id, prompt)
         handover_progress[session.id] = HANDOVER_ASKED
         if nearly_full:
             early_handovers.discard(session.id)
@@ -1131,13 +1141,13 @@ def create_app(
                 handovers.previous.setdefault(session.id, []).append(str(transcript))
             if hooked:
                 leave_resume_request(session.id, prompt)
-            sessions.type_line(session.id, CLEAR_COMMAND)
+            type_line(session.id, CLEAR_COMMAND)
             handover_progress[session.id] = HANDOVER_CLEARED
             return
         if hooked and not resume_request_taken(session.id):
             # The new conversation has not started yet.
             return
-        sessions.type_line(session.id, prompt)
+        type_line(session.id, prompt)
         drop_resume_request(session.id)
         handover_progress[session.id] = HANDOVER_RESUMED
         handovers.fresh.discard(session.id)
@@ -1348,7 +1358,7 @@ def create_app(
             if not free:
                 continue
             logger.info("card gate: the cards are free, waking %s", session_id)
-            sessions.type_line(session_id, config.card_gate.resume_prompt)
+            type_line(session_id, config.card_gate.resume_prompt)
             turned_away.clear(session_id)
             cards_asked.pop(session_id, None)
 
@@ -1395,7 +1405,7 @@ def create_app(
             if session.id in keep_warm_enabled and keepwarm.due(
                 keep_warm, agent_cache(session), clock(), pings, max_pings
             ):
-                sessions.type_line(session.id, keep_warm.prompt)
+                type_line(session.id, keep_warm.prompt)
                 keep_warm_progress[session.id] = keepwarm.KeepWarmProgress.typed(pings + 1)
 
     def plan_limit_resumes() -> None:
@@ -1425,7 +1435,7 @@ def create_app(
             if session is None:
                 continue
             if session.running:
-                sessions.type_line(session.id, prompt.text)
+                type_line(session.id, prompt.text)
             else:
                 message = agent_message("unsent", session.id, session.name, prompt.text)
                 deliver(message, config.push)
@@ -1690,7 +1700,7 @@ def create_app(
     )
     # Needs the block that holds the text as well.
     hold_end_notice = (
-        HoldEndNotice(config, config.hold_end_notice, fetch_json, sessions.list, sessions.type_line)
+        HoldEndNotice(config, config.hold_end_notice, fetch_json, sessions.list, type_line)
         if has_gpu_orc and config.hold_end_notice
         else None
     )
@@ -2286,6 +2296,9 @@ def create_app(
             "transcript_version": transcript_version(session),
             # Typed while the agent works and not yet taken: the page says so at the input field.
             "queued": [asdict(message) for message in queued_messages(session)],
+            # Typed and not found in the agent's conversation in time: the page offers to put the
+            # text back into the field or to let it go.
+            "undelivered": [asdict(u) for u in delivery.undelivered(session.id)],
             # Waiting for the user's answer; normally at most one, as Claude asks one at a time.
             "approvals": [
                 approval_entry(r, session.profile) for r in requests if r.session == session.id
@@ -2443,7 +2456,7 @@ def create_app(
         store_model_reasoning(session, model, effort)
 
         def switch() -> None:
-            sessions.type_line(session.id, live.command.format(model=model))
+            type_line(session.id, live.command.format(model=model))
             if live.confirm is not None:
                 confirm_when_asked(
                     lambda: sessions.text(session.id, SCREEN_ONLY),
@@ -2459,7 +2472,7 @@ def create_app(
         live_level = live_effort(session.profile)
         if effort is not None and effort != previous.effort and live_level is not None:
             set_reasoning_live(
-                lambda line: sessions.type_line(session.id, line),
+                lambda line: type_line(session.id, line),
                 live_level,
                 previous,
                 agent_reasoning(session.profile, session.id),
@@ -2568,7 +2581,7 @@ def create_app(
             raise ContextCommandNotConfiguredError(action)
         if not session.running or session_busy(session):
             raise AgentBusyError(session_id)
-        sessions.type_line(session_id, command)
+        type_line(session_id, command)
 
     @app.post(
         "/api/sessions/{session_id}/handover",
@@ -2988,7 +3001,7 @@ def create_app(
             # The agent sees that this was spoken (see VoiceConfig.typed_prefix). The reply hook
             # and the answers (spokenAs) recognize the request by exactly what was typed.
             request = config.voice.typed_prefix.format(room=room) + decision.text
-            sessions.type_line(decision.agent.id, request)
+            type_line(decision.agent.id, request)
             expect_reply(config.voice, decision.agent.id, room, request, route, now)
         agent = decision.agent
         asked_id = voice_asked.pop(room, None)
@@ -3091,7 +3104,16 @@ def create_app(
         follows the last piece of text after the pause, however long the text is."""
         if sessions.by_id(session_id) is None:
             raise SessionNotFoundError(session_id)
-        sessions.type_line(session_id, body.text)
+        type_line(session_id, body.text)
+
+    @app.delete(
+        "/api/sessions/{session_id}/undelivered/{entry_id}",
+        dependencies=authenticated,
+        status_code=status.HTTP_204_NO_CONTENT,
+    )
+    def drop_undelivered(session_id: str, entry_id: str) -> None:
+        """The user took note of a text that did not arrive (or took it back into the field)."""
+        delivery.drop(entry_id)
 
     @app.delete(
         "/api/scheduled/{prompt_id}",
@@ -3118,7 +3140,7 @@ def create_app(
     def broadcast(body: BroadcastRequest) -> None:
         """Type the same prompt into several agents, as the user would into each."""
         for session_id, text in broadcast_texts(body).items():
-            sessions.type_line(session_id, text)
+            type_line(session_id, text)
 
     @app.post("/api/broadcast/drafts", dependencies=authenticated)
     def broadcast_drafts(body: BroadcastRequest) -> dict[str, str]:

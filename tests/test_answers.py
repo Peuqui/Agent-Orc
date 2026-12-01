@@ -10,6 +10,7 @@ from agent_orc.answers import (
     read_image,
     read_turns,
     request_queued,
+    typed_line_arrived,
     waiting_messages,
 )
 
@@ -302,3 +303,69 @@ def test_waiting_messages_are_the_typed_ones_not_yet_taken(tmp_path: Path) -> No
     ]
     waiting = waiting_messages(write(tmp_path / "w.jsonl", entries))
     assert [(m.text, m.pending) for m in waiting] == [("Wartet noch", True)]
+
+
+SINCE = "2026-10-06T10:00:10.000Z"
+
+
+def typed_entry(content: Any, second: int, **extra: Any) -> dict[str, Any]:
+    return entry("user", f"u{second}", content, **extra)
+
+
+def enqueued(content: str, second: int) -> dict[str, Any]:
+    return {
+        "type": "queue-operation",
+        "operation": "enqueue",
+        "timestamp": f"2026-10-06T10:00:{second}.000Z",
+        "content": content,
+    }
+
+
+def test_a_typed_line_is_found_as_the_request_the_agent_took(tmp_path: Path) -> None:
+    transcript = write(tmp_path / "t.jsonl", [typed_entry("Welcher Puck ist es?", 12)])
+    assert typed_line_arrived(transcript, "Welcher Puck ist es?", SINCE)
+
+
+def test_whitespace_and_paste_marks_do_not_matter(tmp_path: Path) -> None:
+    transcript = write(
+        tmp_path / "t.jsonl",
+        [typed_entry("erste <pasted_content id=1>Zeile\nzweite</pasted_content> Zeile", 12)],
+    )
+    assert typed_line_arrived(transcript, "  erste  Zeile\n zweite Zeile ", SINCE)
+
+
+def test_a_line_typed_while_the_agent_works_is_found_as_queued(tmp_path: Path) -> None:
+    transcript = write(tmp_path / "t.jsonl", [enqueued("Ich würde das so machen", 12)])
+    assert typed_line_arrived(transcript, " Ich würde das so machen", SINCE)
+
+
+def test_a_request_with_content_blocks_is_found(tmp_path: Path) -> None:
+    blocks = [{"type": "text", "text": "Mit Bild"}, {"type": "image", "source": {}}]
+    transcript = write(tmp_path / "t.jsonl", [typed_entry(blocks, 12)])
+    assert typed_line_arrived(transcript, "Mit Bild", SINCE)
+
+
+def test_an_entry_from_before_the_typing_does_not_count(tmp_path: Path) -> None:
+    transcript = write(
+        tmp_path / "t.jsonl", [typed_entry("Dasselbe nochmal", 5), typed_entry("Anderes", 12)]
+    )
+    assert not typed_line_arrived(transcript, "Dasselbe nochmal", SINCE)
+
+
+def test_another_text_does_not_count(tmp_path: Path) -> None:
+    transcript = write(tmp_path / "t.jsonl", [typed_entry("Etwas anderes", 12)])
+    assert not typed_line_arrived(transcript, "Welcher Puck ist es?", SINCE)
+
+
+def test_a_subagent_entry_does_not_count(tmp_path: Path) -> None:
+    transcript = write(
+        tmp_path / "t.jsonl", [typed_entry("Welcher Puck ist es?", 12, isSidechain=True)]
+    )
+    assert not typed_line_arrived(transcript, "Welcher Puck ist es?", SINCE)
+
+
+def test_an_assistant_entry_with_the_text_does_not_count(tmp_path: Path) -> None:
+    said = entry("assistant", "a12", [{"type": "text", "text": "Welcher Puck ist es?"}])
+    assert not typed_line_arrived(
+        write(tmp_path / "t.jsonl", [said]), "Welcher Puck ist es?", SINCE
+    )

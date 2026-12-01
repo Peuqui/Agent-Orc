@@ -39,6 +39,9 @@ const subagentsWorking = computed(() => sessions.value.find((session) => session
 // Sent while the agent works: Claude queues it until the running step ends, which may take minutes;
 // said here, as the field is empty at once and the message would seem lost (sent twice, 26.11.).
 const queued = computed(() => sessions.value.find((session) => session.id === props.sessionId)?.queued ?? [])
+// Typed and not found in the agent's conversation in time: never typed again by the server, so the
+// user decides (a text delivered twice would be worse than one that must be sent again).
+const undelivered = computed(() => sessions.value.find((session) => session.id === props.sessionId)?.undelivered ?? [])
 const text = draftOf(props.sessionId)
 const field = ref<HTMLTextAreaElement>()
 
@@ -238,6 +241,19 @@ async function submit(): Promise<void> {
   }
 }
 
+async function dropUndelivered(id: string, intoField: boolean): Promise<void> {
+  const lost = undelivered.value.find((entry) => entry.id === id)
+  if (!lost) return
+  try {
+    await api.dropUndelivered(props.sessionId, id)
+  } catch (error) {
+    toast.error(error)
+    return
+  }
+  // Before what is in the field, as when sending fails.
+  if (intoField) text.value = [lost.text, text.value].filter((part) => part !== '').join(' ')
+}
+
 function onKeydown(event: KeyboardEvent): void {
   // Esc means nothing in the field itself; it still closes an open menu here and cancels a
   // composition of the on-screen keyboard (IME), so then it stays with them.
@@ -265,6 +281,18 @@ function onKeydown(event: KeyboardEvent): void {
   <p v-if="queued.length" class="line-clamp-2 px-2 pt-1 text-xs break-words text-highlight-200" :style="zoomStyle">
     {{ $t('terminal.queued', { count: queued.length, since: formatMoment(new Date(queued[0].time), locale), text: queued[0].text }, queued.length) }}
   </p>
+  <div
+    v-for="lost in undelivered"
+    :key="lost.id"
+    class="mx-2 mt-1 flex flex-wrap items-center gap-2 rounded-md border border-highlight-700 bg-highlight-950/40 px-2 py-1 text-xs text-highlight-200"
+    :style="zoomStyle"
+  >
+    <p class="line-clamp-2 min-w-0 flex-1 break-words">
+      {{ $t('terminal.undelivered', { since: formatMoment(new Date(lost.time), locale), text: lost.text }) }}
+    </p>
+    <button type="button" class="btn-secondary btn-small" @click="dropUndelivered(lost.id, true)">{{ $t('terminal.undeliveredToField') }}</button>
+    <button type="button" class="btn-secondary btn-small" @click="dropUndelivered(lost.id, false)">{{ $t('terminal.undeliveredDiscard') }}</button>
+  </div>
   <div v-if="attachments.length" class="flex flex-wrap gap-2 px-2 pt-2">
     <div v-for="(attachment, index) in attachments" :key="attachment.path" class="relative" :title="attachment.name">
       <img
