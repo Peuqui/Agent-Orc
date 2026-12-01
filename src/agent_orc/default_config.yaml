@@ -320,6 +320,11 @@ agents:
     # Claude's own settings for the agent's settings file ({settings}), which also carries its
     # effort, ultracode and permission mode (only the last --settings counts).
     settings: &claude_settings
+      # Agent-Orc types into the agent's own pane. Claude Code's agent view (← on an empty input,
+      # /background, `claude agents`) moves the conversation into a background session and leaves
+      # a list of sessions in the pane: what is typed then starts new sessions (on another model)
+      # instead of reaching the agent. Background subagents keep working without it.
+      disableAgentView: true
       statusLine:
         type: command
         command: agent-orc statusline
