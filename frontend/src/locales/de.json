@@ -329,9 +329,16 @@
     "dictationSounds_sine": "Sinus",
     "dictationSoundsHint": "Beim Starten und Beenden eines Diktats: einfache Sinustöne oder klangvolle Töne mit Nachhall (die des Echo-Pucks; auf kleinen Handy-Lautsprechern klingen sie weniger sauber). Gilt für dieses Gerät.",
     "dictationMicrophone": "Mikrofon",
-    "dictationMicrophoneDefault": "Vom System gewählt",
-    "dictationMicrophoneHint": "Womit dieses Gerät Diktate für die STT-Suite aufnimmt. Am Handy das eingebaute wählen: Ist es mit dem Auto gekoppelt, gibt das System sonst das Mikrofon des Autos, das nur über den Telefonkanal geht, und auch das Vorlesen danach kommt dann in Telefonqualität. Die Spracherkennung des Browsers nimmt immer das vom System gewählte. Gilt für dieses Gerät.",
+    "dictationMicrophoneDefault": "Vom System gewählt (im Auto das des Autos)",
+    "dictationMicrophoneHint": "Am Handy „Handy-Mikrofon (eingebaut)“ wählen. Sonst nimmt das System im Auto dessen Mikrofon über Bluetooth: Das geht nur über den Telefonkanal, und danach kommt auch das Vorlesen in Telefonqualität. Gilt für dieses Gerät.",
     "dictationMicrophoneNoNames": "Die Namen der Mikrofone zeigt der Browser erst, wenn die Seite das Mikrofon benutzen darf: einmal diktieren, dann dieses Fenster neu öffnen.",
+    "dictationMicrophoneNames": {
+      "Speakerphone": "Handy-Mikrofon (eingebaut)",
+      "Headset earpiece": "Handy-Mikrofon, Ton über die Hörmuschel",
+      "Bluetooth headset": "Bluetooth (Auto, Headset): Telefonkanal",
+      "Wired headset": "Headset am Kabel",
+      "USB audio": "USB-Mikrofon"
+    },
     "sections": {
       "display": "Anzeige",
       "dictation": "Diktat",

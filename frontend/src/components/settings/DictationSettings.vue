@@ -14,7 +14,7 @@ import ToggleSwitch from '../ToggleSwitch.vue'
 // the STT-Suite uses is its own business and only shown.
 const { dictationEngine, dictationDevice, dictationSendsAtOnce, dictationSounds, dictationMicrophone } = useSettings()
 const toast = useToast()
-const { t } = useI18n()
+const { t, tm, rt } = useI18n()
 const serviceMachine = useServiceMachineName()
 // Whether an STT-Suite service is configured, and what it transcribes with; asked when the window opens.
 const stt = ref(false)
@@ -22,10 +22,18 @@ const service = ref<DictationService | null>(null)
 const usesService = computed(() => stt.value && dictationEngine.value === 'stt-suite')
 // This device's microphones, asked when the window opens; nameless until the page may use the microphone.
 const found = ref<Microphone[]>([])
-const named = computed(() => found.value.filter((microphone) => microphone.label !== ''))
+// Chrome's own entries for the system's choice ("Standard"): the same as the first option here.
+const SYSTEM_CHOICE_IDS = new Set(['default', 'communications'])
+const named = computed(() => found.value.filter((microphone) => microphone.label !== '' && !SYSTEM_CHOICE_IDS.has(microphone.id)))
+// Chrome on Android names its microphones in English, by what they are ("Speakerphone": the phone's own); the known
+// names are said plainly in the locale files, any other stays as the browser gives it.
+function microphoneName(label: string): string {
+  const plain = (tm('settings.dictationMicrophoneNames') as Record<string, Parameters<typeof rt>[0]>)[label]
+  return plain === undefined ? label : rt(plain)
+}
 const microphoneOptions = computed(() => [
   { value: '', label: t('settings.dictationMicrophoneDefault') },
-  ...named.value.map((microphone) => ({ value: microphone.id, label: microphone.label })),
+  ...named.value.map((microphone) => ({ value: microphone.id, label: microphoneName(microphone.label) })),
 ])
 onMounted(async () => {
   try {
@@ -93,9 +101,9 @@ onMounted(async () => {
     </div>
     <!-- Only the recording for the STT-Suite can choose; the browser's recognition listens with the system's. -->
     <div v-if="usesService" class="mt-4 border-t border-line pt-3 text-sm text-soft">
-      <label class="flex items-center justify-between gap-2">
-        <span>{{ $t('settings.dictationMicrophone') }}</span>
-        <SelectMenu v-model="dictationMicrophone" :options="microphoneOptions" button-class="input max-w-56 text-xs text-main" />
+      <label class="flex flex-col gap-1">
+        {{ $t('settings.dictationMicrophone') }}
+        <SelectMenu v-model="dictationMicrophone" :options="microphoneOptions" button-class="input text-sm text-main" />
       </label>
       <p class="mt-1 text-xs text-hint">{{ $t('settings.dictationMicrophoneHint') }}</p>
       <p v-if="named.length === 0" class="mt-1 text-xs text-hint">{{ $t('settings.dictationMicrophoneNoNames') }}</p>

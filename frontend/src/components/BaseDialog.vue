@@ -71,7 +71,12 @@ onBeforeUnmount(() => resizes.disconnect())
         role="dialog"
         :aria-label="title"
       >
-        <h2 class="mb-4 shrink-0 text-lg font-semibold text-highlight-400">{{ title }}</h2>
+        <!-- Stays at the top while a long dialog scrolls, so that × is always at hand (tapping beside the card closes
+             it too, but on a phone a long one leaves little beside it). -->
+        <div class="sticky -top-5 z-10 -mx-5 -mt-5 mb-2 flex shrink-0 items-center gap-2 rounded-t-xl bg-panel px-5 pt-5 pb-2">
+          <h2 class="flex-1 text-lg font-semibold text-highlight-400">{{ title }}</h2>
+          <button type="button" class="btn-icon" :aria-label="$t('common.close')" @click="emit('close')">×</button>
+        </div>
         <!-- With `tall` the content fills what is left of the card, so that its own list can scroll. -->
         <div :class="tall ? 'flex min-h-0 flex-1 flex-col' : ''"><slot /></div>
       </div>
