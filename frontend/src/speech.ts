@@ -183,10 +183,15 @@ function ttsSuite(label: string): SpeechEngine {
   // Readings played to the end, by what they were made of: the same text again is not asked for again.
   const replays = new ReplayCache<ReplayPiece[]>(REPLAY_CACHE_ENTRIES)
 
-  /** A context left running plays silence for good: on a phone that keeps the audio output and
-   * the processor awake. It sleeps once nothing plays and nothing is being fetched; `begin` wakes it. */
+  /** Closed once nothing plays and nothing is being fetched; `begin` makes a new one. A context left
+   * running plays silence for good (on a phone that keeps the audio output and the processor awake),
+   * and one only suspended stays where it was: once a dictation had opened the microphone, a phone
+   * kept it on a call's audio path, and over Bluetooth every later reading came on the phone channel
+   * instead of the media one. A new context never sits there (see playSignal in sounds.ts). */
   function sleepWhenIdle(): void {
-    if (playing.size === 0 && aborts.size === 0) void context?.suspend()
+    if (playing.size > 0 || aborts.size > 0 || context === undefined) return
+    void context.close()
+    context = undefined
   }
 
   function cancel(): void {
@@ -242,6 +247,8 @@ function ttsSuite(label: string): SpeechEngine {
             piece = { pauseMs: header.pause_ms as number }
           } else if (header.kind === 'audio' && !header.keepalive && body.length > 0) {
             piece = { buffer: await audio.decodeAudioData(body.buffer as ArrayBuffer) }
+            // A cancel during the decoding closed the context: a piece queued there would never end.
+            if (controller.signal.aborted) return
           } else continue
           recorded.push(piece)
           queue(piece)
