@@ -123,5 +123,15 @@ export function useFeedScroll(box: Ref<HTMLElement | undefined>, sessionId: stri
     scroller.scrollTo({ top: scroller.scrollTop + bounds.top - view.top - TOP_ROOM_PX - room })
   }
 
-  return { unreadBelow, countUnreadBelow, place, onScroll, takenByHand, showNewBelow, followSpeech }
+  /** An answer was read to its end: the list moves on until its end meets the upper edge, so what comes after it (the
+   * next one read) stands at the top. Never up, not past the end of the list, and not once the reader scrolled by hand. */
+  function passSpoken(id: string): void {
+    const scroller = box.value
+    const element = anchor(id)
+    if (!followsSpeech || !scroller || element === null) return
+    const below = element.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top - pinnedRoom(element)
+    scroller.scrollTo({ top: Math.max(scroller.scrollTop, Math.min(endTop(scroller), scroller.scrollTop + below)) })
+  }
+
+  return { unreadBelow, countUnreadBelow, place, onScroll, takenByHand, showNewBelow, followSpeech, passSpoken }
 }

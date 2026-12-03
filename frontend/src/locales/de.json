@@ -246,7 +246,8 @@
     "stop": "Diktat beenden (Esc verwirft)",
     "transcribing": "Wird transkribiert …",
     "retry": "Erneut",
-    "retryHint": "Die letzte Aufnahme noch einmal an die STT-Suite schicken (vorher ggf. auf CPU umschalten)"
+    "retryHint": "Die letzte Aufnahme noch einmal an die STT-Suite schicken (vorher ggf. auf CPU umschalten)",
+    "microphoneMissing": "Das gewählte Mikrofon ist gerade nicht da. Wähle in den Einstellungen beim Diktat ein anderes."
   },
   "quota": {
     "title": "Kontingent {agent}:",
@@ -327,6 +328,10 @@
     "dictationSounds_puck": "Klangvoll",
     "dictationSounds_sine": "Sinus",
     "dictationSoundsHint": "Beim Starten und Beenden eines Diktats: einfache Sinustöne oder klangvolle Töne mit Nachhall (die des Echo-Pucks; auf kleinen Handy-Lautsprechern klingen sie weniger sauber). Gilt für dieses Gerät.",
+    "dictationMicrophone": "Mikrofon",
+    "dictationMicrophoneDefault": "Vom System gewählt",
+    "dictationMicrophoneHint": "Womit dieses Gerät Diktate für die STT-Suite aufnimmt. Am Handy das eingebaute wählen: Ist es mit dem Auto gekoppelt, gibt das System sonst das Mikrofon des Autos, das nur über den Telefonkanal geht, und auch das Vorlesen danach kommt dann in Telefonqualität. Die Spracherkennung des Browsers nimmt immer das vom System gewählte. Gilt für dieses Gerät.",
+    "dictationMicrophoneNoNames": "Die Namen der Mikrofone zeigt der Browser erst, wenn die Seite das Mikrofon benutzen darf: einmal diktieren, dann dieses Fenster neu öffnen.",
     "sections": {
       "display": "Anzeige",
       "dictation": "Diktat",

@@ -246,7 +246,8 @@
     "stop": "End the dictation (Esc discards)",
     "transcribing": "Transcribing …",
     "retry": "Retry",
-    "retryHint": "Send the last recording to the STT-Suite again (switch to CPU first if needed)"
+    "retryHint": "Send the last recording to the STT-Suite again (switch to CPU first if needed)",
+    "microphoneMissing": "The chosen microphone is not there right now. Choose another one in the settings under dictation."
   },
   "quota": {
     "title": "{agent} usage:",
@@ -327,6 +328,10 @@
     "dictationSounds_puck": "Rich",
     "dictationSounds_sine": "Sine",
     "dictationSoundsHint": "When a dictation starts and ends: plain sine beeps or rich tones with reverb (the Echo puck's; on small phone speakers they sound less clean). For this device.",
+    "dictationMicrophone": "Microphone",
+    "dictationMicrophoneDefault": "Chosen by the system",
+    "dictationMicrophoneHint": "What this device records dictations for the STT-Suite with. On a phone choose the built-in one: coupled to a car, the system otherwise gives the car's microphone, which works only over the phone channel, and the readings after it then come in call quality too. The browser's own recognition always takes the one the system chooses. For this device.",
+    "dictationMicrophoneNoNames": "The browser shows the microphones' names only once the page may use the microphone: dictate once, then open this window again.",
     "sections": {
       "display": "Display",
       "dictation": "Dictation",

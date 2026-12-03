@@ -7,14 +7,22 @@ import { useSettings } from './useSettings'
 // What the page at the top of the tab reads now (speechHost.ts), followed on this page.
 const playing = ref<string | null>(null)
 const paused = ref(false)
+// The answer last read to its end; a new object each time, so the same answer read again is heard again.
+const spokenToEnd = ref<{ id: string } | null>(null)
 let stopWatching: (() => void) | undefined
 
 function followHost(): void {
   if (stopWatching !== undefined) return
-  stopWatching = speechHost().watch(window, (now, pausedNow) => {
-    playing.value = now
-    paused.value = pausedNow
-  })
+  stopWatching = speechHost().watch(
+    window,
+    (now, pausedNow) => {
+      playing.value = now
+      paused.value = pausedNow
+    },
+    (id) => {
+      spokenToEnd.value = { id }
+    },
+  )
   // A column loaded anew is the same window to the host: the page that leaves stops being told.
   window.addEventListener('pagehide', () => stopWatching?.(), { once: true })
 }
@@ -37,6 +45,7 @@ export function useSpeech() {
     available,
     playing,
     paused,
+    spokenToEnd,
     engines: speechEngines,
     engine,
     /** What can be chosen with the engine now: voices, rooms. */

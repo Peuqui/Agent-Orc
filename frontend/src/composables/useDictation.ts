@@ -3,6 +3,7 @@ import { api, type DictationService } from '../api'
 import { transcribeForAgent } from '../dictationHost'
 import { dictationOnGpu, refreshDictationService, watchDictationService } from '../dictationService'
 import { useSettings, type DictationEngine } from './useSettings'
+import { i18n } from '../i18n'
 import { loadSignals, playSignal } from '../sounds'
 
 // Recording formats the STT-Suite is fed with (agent_orc.dictation.AUDIO_SUFFIXES),
@@ -34,6 +35,17 @@ export const hasBrowserRecognition = BrowserRecognition !== undefined
 
 export type DictationState = 'idle' | 'recording' | 'transcribing' | 'listening'
 
+export interface Microphone {
+  id: string
+  label: string
+}
+
+/** The microphones of this device. Their names come only once the page may use the microphone. */
+export async function microphones(): Promise<Microphone[]> {
+  const devices = await navigator.mediaDevices.enumerateDevices()
+  return devices.filter((device) => device.kind === 'audioinput').map((device) => ({ id: device.deviceId, label: device.label }))
+}
+
 /**
  * Speech input, through the engine chosen for this device in the settings menu. With the STT-Suite the
  * browser records and the service transcribes on the device the user picked; with the browser chosen, or
@@ -53,7 +65,7 @@ export function useDictation(
   // Recording or listening: what is said is being taken in (it can still be cancelled).
   const active = computed(() => state.value === 'recording' || state.value === 'listening')
   // What recognises (this device's choice) and where the STT-Suite transcribes (the same on every device).
-  const { dictationDevice: device, dictationEngine, dictationSounds } = useSettings()
+  const { dictationDevice: device, dictationEngine, dictationSounds, dictationMicrophone } = useSettings()
   // The service's state, the same for every field of the tab (dictationService.ts). Unknown until the server's
   // settings have arrived.
   const stt = ref<boolean | null>(null)
@@ -120,11 +132,19 @@ export function useDictation(
   async function startRecording(): Promise<void> {
     const mimeType = RECORDING_TYPES.find((type) => MediaRecorder.isTypeSupported(type))
     if (mimeType === undefined) throw new Error('No supported audio recording format')
+    // The one chosen for this device (useSettings), or the system's. One chosen that is not there (another
+    // device's id, or unplugged) is an error: recording with the system's would open what it was chosen against.
+    const chosen = dictationMicrophone.value
+    if (chosen && !(await microphones()).some((candidate) => candidate.id === chosen)) {
+      throw new Error(i18n.global.t('dictation.microphoneMissing'))
+    }
     await soundStart()
     // Without echo cancellation: on a phone it puts the whole audio into a call's mode, so every tone around
     // the microphone came quieter, distorted, late or not at all, depending on how far the switch was. A
     // dictation needs none (nothing plays while it is taken in), and the speech models take the plain signal.
-    openMicrophone = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false } })
+    const audio: MediaTrackConstraints = { echoCancellation: false }
+    if (chosen) audio.deviceId = { exact: chosen }
+    openMicrophone = await navigator.mediaDevices.getUserMedia({ audio })
     const chunks: Blob[] = []
     recorder = new MediaRecorder(openMicrophone, { mimeType })
     recorder.ondataavailable = (event) => chunks.push(event.data)

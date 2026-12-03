@@ -106,6 +106,11 @@ const dictationDevice = sharedSetting('dictation_device')
  * less cleanly than a desktop's. */
 const dictationSounds = setting<DictationSounds>('agent-orc-dictation-sounds', 'sine', (stored) => stored as DictationSounds)
 
+/** The microphone this device records dictations with, as the browser's device id; empty: the one the system gives.
+ * On a phone coupled to a car the system gives the car's, over Bluetooth: that opens the call's audio path, and
+ * Android kept every later reading on it, in call quality. */
+const dictationMicrophone = setting('agent-orc-dictation-microphone', '', String)
+
 /** Per conversation of AI-Connect (its key), the last message read on this device. */
 const peerMessagesSeen = setting<Record<string, number>>('agent-orc-peers-seen', {}, JSON.parse, JSON.stringify)
 
@@ -201,6 +206,7 @@ export function useSettings() {
     dictationEngine,
     dictationDevice,
     dictationSounds,
+    dictationMicrophone,
     extraKeysUnfolded,
     extraKeysVersion,
     speechEngine,

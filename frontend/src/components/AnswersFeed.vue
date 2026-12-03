@@ -150,7 +150,7 @@ function readUnread(): void {
 
 
 // Where the list goes when something comes in (the rules are in feedScroll.ts).
-const { unreadBelow, countUnreadBelow, place, onScroll, takenByHand, showNewBelow, followSpeech } = useFeedScroll(
+const { unreadBelow, countUnreadBelow, place, onScroll, takenByHand, showNewBelow, followSpeech, passSpoken } = useFeedScroll(
   box,
   props.sessionId,
   () => unread.value.map((text) => text.id),
@@ -194,6 +194,13 @@ watch(
   () => speech.playing.value,
   (id, before) => {
     if (id !== null) followSpeech(id, before === null)
+  },
+)
+// What was read to its end moves up out of the way, whatever started the reading.
+watch(
+  () => speech.spokenToEnd.value,
+  (spoken) => {
+    if (spoken !== null) passSpoken(spoken.id)
   },
 )
 

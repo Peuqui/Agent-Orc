@@ -25,6 +25,8 @@ export interface Speakable {
 }
 
 export type SpeechChanged = (playing: string | null, paused: boolean) => void
+/** An answer was read to its end (not one that was stopped). */
+export type SpeechSpoken = (id: string) => void
 
 interface Host {
   /** Reads the answers after what is queued already; one queued or read now is not taken again. `done`
@@ -33,8 +35,9 @@ interface Host {
   /** Ends what is read now and everything queued. */
   stop: () => void
   togglePause: () => void
-  /** `changed` now and whenever the answer being read or the pause changes; returns the end of watching. */
-  watch: (page: Window, changed: SpeechChanged) => () => void
+  /** `changed` now and whenever the answer being read or the pause changes, `spoken` whenever one was read to its
+   * end; returns the end of watching. */
+  watch: (page: Window, changed: SpeechChanged, spoken: SpeechSpoken) => () => void
 }
 
 interface Batch {
@@ -46,7 +49,7 @@ interface Batch {
 const queue: Batch[] = []
 // Ids queued or being read: an answer asked for twice is read once.
 const pending = new Set<string>()
-const watchers = new Set<{ page: Window; changed: SpeechChanged }>()
+const watchers = new Set<{ page: Window; changed: SpeechChanged; spoken: SpeechSpoken }>()
 let playing: string | null = null
 let paused = false
 let running = false
@@ -55,12 +58,14 @@ let reading = 0
 // The engine reading now, for pause and stop.
 let speaker: SpeechEngine | undefined
 
+/** Every page still open: a removed iframe's window reports itself closed; its functions may not be called any more. */
+function openWatchers(): typeof watchers {
+  for (const watcher of watchers) if (watcher.page.closed) watchers.delete(watcher)
+  return watchers
+}
+
 function tell(): void {
-  for (const watcher of watchers) {
-    // A removed iframe's window reports itself closed; its functions may not be called any more.
-    if (watcher.page.closed) watchers.delete(watcher)
-    else watcher.changed(playing, paused)
-  }
+  for (const watcher of openWatchers()) watcher.changed(playing, paused)
 }
 
 function setPlaying(id: string | null): void {
@@ -70,6 +75,7 @@ function setPlaying(id: string | null): void {
 
 function finished(batch: Batch, item: Speakable): void {
   if (!batch.page.closed) batch.done?.(item)
+  for (const watcher of openWatchers()) watcher.spoken(item.id)
 }
 
 async function readBatch(batch: Batch): Promise<void> {
@@ -160,8 +166,8 @@ function togglePause(): void {
   tell()
 }
 
-function watch(page: Window, changed: SpeechChanged): () => void {
-  const watcher = { page, changed }
+function watch(page: Window, changed: SpeechChanged, spoken: SpeechSpoken): () => void {
+  const watcher = { page, changed, spoken }
   watchers.add(watcher)
   changed(playing, paused)
   return () => watchers.delete(watcher)

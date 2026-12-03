@@ -1,24 +1,35 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { api, type DictationService } from '../../api'
-import { hasBrowserRecognition } from '../../composables/useDictation'
+import { hasBrowserRecognition, type Microphone, microphones } from '../../composables/useDictation'
 import { useServiceMachineName } from '../../composables/useHostContext'
 import { useSettings } from '../../composables/useSettings'
 import { useToast } from '../../composables/useToast'
+import SelectMenu from '../SelectMenu.vue'
 import ToggleSwitch from '../ToggleSwitch.vue'
 
 // The dictation. What recognises it (the STT-Suite or the browser) is chosen for this device; where the STT-Suite
 // transcribes (CPU or GPU) and whether a dictation goes to the agent at once are the same on every device; what
 // the STT-Suite uses is its own business and only shown.
-const { dictationEngine, dictationDevice, dictationSendsAtOnce, dictationSounds } = useSettings()
+const { dictationEngine, dictationDevice, dictationSendsAtOnce, dictationSounds, dictationMicrophone } = useSettings()
 const toast = useToast()
+const { t } = useI18n()
 const serviceMachine = useServiceMachineName()
 // Whether an STT-Suite service is configured, and what it transcribes with; asked when the window opens.
 const stt = ref(false)
 const service = ref<DictationService | null>(null)
 const usesService = computed(() => stt.value && dictationEngine.value === 'stt-suite')
+// This device's microphones, asked when the window opens; nameless until the page may use the microphone.
+const found = ref<Microphone[]>([])
+const named = computed(() => found.value.filter((microphone) => microphone.label !== ''))
+const microphoneOptions = computed(() => [
+  { value: '', label: t('settings.dictationMicrophoneDefault') },
+  ...named.value.map((microphone) => ({ value: microphone.id, label: microphone.label })),
+])
 onMounted(async () => {
   try {
+    found.value = await microphones()
     const settings = await api.dictationSettings()
     stt.value = settings.stt
     service.value = settings.service
@@ -79,6 +90,15 @@ onMounted(async () => {
         {{ $t('settings.dictationSendsAtOnce') }}
       </ToggleSwitch>
       <p class="mt-1 text-xs text-hint">{{ $t('settings.dictationSendsAtOnceHint') }}</p>
+    </div>
+    <!-- Only the recording for the STT-Suite can choose; the browser's recognition listens with the system's. -->
+    <div v-if="usesService" class="mt-4 border-t border-line pt-3 text-sm text-soft">
+      <label class="flex items-center justify-between gap-2">
+        <span>{{ $t('settings.dictationMicrophone') }}</span>
+        <SelectMenu v-model="dictationMicrophone" :options="microphoneOptions" button-class="input max-w-56 text-xs text-main" />
+      </label>
+      <p class="mt-1 text-xs text-hint">{{ $t('settings.dictationMicrophoneHint') }}</p>
+      <p v-if="named.length === 0" class="mt-1 text-xs text-hint">{{ $t('settings.dictationMicrophoneNoNames') }}</p>
     </div>
     <div class="mt-4 border-t border-line pt-3 text-sm text-soft">
       <div class="flex items-center justify-between gap-2">
