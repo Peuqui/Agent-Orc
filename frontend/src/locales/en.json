@@ -329,13 +329,12 @@
     "dictationSounds_sine": "Sine",
     "dictationSoundsHint": "When a dictation starts and ends: plain sine beeps or rich tones with reverb (the Echo puck's; on small phone speakers they sound less clean). For this device.",
     "dictationMicrophone": "Microphone",
-    "dictationMicrophoneDefault": "Chosen by the system (in the car, the car's)",
-    "dictationMicrophoneHint": "On a phone choose “Phone microphone (built-in)”. Otherwise in the car the system takes the car's microphone over Bluetooth: that works only over the phone channel, and the readings after it then come in call quality too. For this device.",
+    "dictationMicrophoneDefault": "Automatic (in the car: the car's microphone)",
+    "dictationMicrophoneHint": "On a phone choose “Phone microphone”. With “Automatic” the phone takes the car's microphone in the car; that works only over the phone channel, and the readings after it then come in call quality too. For this device.",
     "dictationMicrophoneNoNames": "The browser shows the microphones' names only once the page may use the microphone: dictate once, then open this window again.",
     "dictationMicrophoneNames": {
-      "Speakerphone": "Phone microphone (built-in)",
-      "Headset earpiece": "Phone microphone, sound through the earpiece",
-      "Bluetooth headset": "Bluetooth (car, headset): phone channel",
+      "Speakerphone": "Phone microphone",
+      "Bluetooth headset": "Microphone of the car or headset (phone channel)",
       "Wired headset": "Wired headset",
       "USB audio": "USB microphone"
     },

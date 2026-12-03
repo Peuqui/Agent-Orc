@@ -24,7 +24,15 @@ const usesService = computed(() => stt.value && dictationEngine.value === 'stt-s
 const found = ref<Microphone[]>([])
 // Chrome's own entries for the system's choice ("Standard"): the same as the first option here.
 const SYSTEM_CHOICE_IDS = new Set(['default', 'communications'])
-const named = computed(() => found.value.filter((microphone) => microphone.label !== '' && !SYSTEM_CHOICE_IDS.has(microphone.id)))
+// Chrome on Android lists the phone's own microphone a second time as "Headset earpiece": the same microphone, with the
+// sound sent to the earpiece while it records, as in a call held to the ear. Nothing plays while a dictation records,
+// so it only confused.
+const SAME_AS_BUILT_IN = new Set(['Headset earpiece'])
+const named = computed(() =>
+  found.value.filter(
+    (microphone) => microphone.label !== '' && !SYSTEM_CHOICE_IDS.has(microphone.id) && !SAME_AS_BUILT_IN.has(microphone.label),
+  ),
+)
 // Chrome on Android names its microphones in English, by what they are ("Speakerphone": the phone's own); the known
 // names are said plainly in the locale files, any other stays as the browser gives it.
 function microphoneName(label: string): string {
