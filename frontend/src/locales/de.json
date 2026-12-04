@@ -167,6 +167,8 @@
     "close": "Schließen",
     "copied": "In die Zwischenablage kopiert.",
     "jog": "Schnell scrollen: Griff nach oben oder unten ziehen – je weiter, desto schneller",
+    "jogTop": "Zum Anfang",
+    "jogEnd": "Zum Ende",
     "reconnecting": "Verbindung unterbrochen – verbinde neu …",
     "files": "Projektordner öffnen",
     "actions": "Weitere Aktionen"

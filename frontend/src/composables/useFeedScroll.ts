@@ -133,5 +133,5 @@ export function useFeedScroll(box: Ref<HTMLElement | undefined>, sessionId: stri
     scroller.scrollTo({ top: Math.max(scroller.scrollTop, Math.min(endTop(scroller), scroller.scrollTop + below)) })
   }
 
-  return { unreadBelow, countUnreadBelow, place, onScroll, takenByHand, showNewBelow, followSpeech, passSpoken }
+  return { unreadBelow, countUnreadBelow, place, onScroll, takenByHand, showNewBelow, toEnd, followSpeech, passSpoken }
 }

@@ -645,7 +645,7 @@ onBeforeUnmount(() => {
 
     <div class="relative flex min-h-0 flex-1 pt-1 pl-1">
       <div ref="container" class="h-full min-w-0 flex-1 overflow-hidden" :class="{ 'terminal-covered': answersShown }" />
-      <JogScroller @scroll="onJog" />
+      <JogScroller :arrows="false" @scroll="onJog" />
       <div
         v-if="answersShown"
         class="absolute inset-0 z-10 flex flex-col bg-page"

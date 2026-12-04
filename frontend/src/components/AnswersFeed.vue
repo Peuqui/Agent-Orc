@@ -150,7 +150,7 @@ function readUnread(): void {
 
 
 // Where the list goes when something comes in (the rules are in feedScroll.ts).
-const { unreadBelow, countUnreadBelow, place, onScroll, takenByHand, showNewBelow, followSpeech, passSpoken } = useFeedScroll(
+const { unreadBelow, countUnreadBelow, place, onScroll, takenByHand, showNewBelow, toEnd, followSpeech, passSpoken } = useFeedScroll(
   box,
   props.sessionId,
   () => unread.value.map((text) => text.id),
@@ -227,6 +227,11 @@ const JOG_LINE_PX = 24
 function jog(lines: number): void {
   takenByHand()
   box.value?.scrollBy({ top: lines * JOG_LINE_PX })
+}
+
+function jogToTop(): void {
+  takenByHand()
+  box.value?.scrollTo({ top: 0 })
 }
 </script>
 
@@ -401,7 +406,7 @@ function jog(lines: number): void {
     >
       ↓ {{ $t('answers.newBelow', { count: unreadBelow }) }}
     </button>
-    <JogScroller @scroll="jog" />
+    <JogScroller :new-below="unreadBelow > 0" @scroll="jog" @top="jogToTop" @end="toEnd" />
     </div>
   </div>
 </template>

@@ -167,6 +167,8 @@
     "close": "Close",
     "copied": "Copied to the clipboard.",
     "jog": "Fast scrolling: pull the grip up or down – the further, the faster",
+    "jogTop": "To the start",
+    "jogEnd": "To the end",
     "reconnecting": "Connection lost – reconnecting …",
     "files": "Open project folder",
     "actions": "More actions"
