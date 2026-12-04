@@ -28,12 +28,12 @@ onBeforeUnmount(stop)
     <button
       v-if="arrows"
       type="button"
-      class="h-8 shrink-0 rounded text-xs text-dim hover:bg-raised"
+      class="mb-1 flex h-10 w-full shrink-0 items-center justify-center rounded-full border border-line-strong bg-raised-strong text-dim hover:text-main"
       :title="$t('terminal.jogTop')"
       :aria-label="$t('terminal.jogTop')"
       @click="emit('top')"
     >
-      ▲
+      <svg viewBox="0 0 12 10" class="w-3/4" aria-hidden="true"><path d="M6 0 12 10H0Z" fill="currentColor" /></svg>
     </button>
     <div
       ref="track"
@@ -54,13 +54,13 @@ onBeforeUnmount(stop)
     <button
       v-if="arrows"
       type="button"
-      class="h-8 shrink-0 rounded text-xs"
-      :class="newBelow ? 'bg-accent-600 text-on-color hover:bg-accent-500' : 'text-dim hover:bg-raised'"
+      class="mt-1 flex h-10 w-full shrink-0 items-center justify-center rounded-full border"
+      :class="newBelow ? 'border-accent-600 bg-accent-600 text-on-color hover:bg-accent-500' : 'border-line-strong bg-raised-strong text-dim hover:text-main'"
       :title="$t('terminal.jogEnd')"
       :aria-label="$t('terminal.jogEnd')"
       @click="emit('end')"
     >
-      ▼
+      <svg viewBox="0 0 12 10" class="w-3/4" aria-hidden="true"><path d="M0 0H12L6 10Z" fill="currentColor" /></svg>
     </button>
   </div>
 </template>
