@@ -524,6 +524,8 @@ function deleteThis(): void {
             class="controls-zoom flex cursor-grab touch-pan-x snap-start items-center gap-1 border-b-2 bg-page py-1 pl-2 text-sm select-none [-webkit-touch-callout:none]"
             :class="[
               workspace.active === id ? 'border-accent-500 text-bright' : 'border-line-subtle text-dim',
+              // As narrow as the column's frame: the divider beside it covers neither the close button nor the underline.
+              id !== workspace.tabs.at(-1) ? 'w-[calc(100%-var(--divider-width))]' : '',
               drag?.active && drag.target === id && drag.id !== id ? 'ring-2 ring-highlight-400 ring-inset' : '',
               drag?.active && drag.id === id ? 'opacity-50' : '',
             ]"
