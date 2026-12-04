@@ -1,6 +1,8 @@
+import { jogTrackWidth, TOUCH_POINTER_QUERY } from './jog/sizes'
+
 // A finger rather than a mouse is the main pointer (phones, tablets without a mouse): there,
 // giving an input field the focus by itself would open the on-screen keyboard.
-export const TOUCH_FIRST = window.matchMedia('(pointer: coarse)')
+export const TOUCH_FIRST = window.matchMedia(TOUCH_POINTER_QUERY)
 
 // Phone-sized screens (below Tailwind's md): the workspace shows one column at a time there.
 // Measured on the browser window, also inside a workspace column (an iframe of the same
@@ -16,7 +18,5 @@ export const TABS_WIDTH = (window.top ?? window).matchMedia('(min-width: 520px)'
 export const COLUMN_TAB = window.self === window.top ? null : (window.frameElement?.getAttribute('data-tab') ?? null)
 
 // Track width in pixels of the jog (scroll strip) at the right edge of a terminal or an answers
-// list. A finger needs about 40 px, a mouse less; kept a little under that, as the grip is
-// touched on the whole track. With a mouse the track is narrower (on a desktop the finger width
-// looked oversized, 04.12.2026). Things laid over the list keep clear of it.
-export const JOG_TRACK_WIDTH_PX = TOUCH_FIRST.matches ? 20 : 16
+// list (sizes shared with the other programs in jog/sizes.ts). Things laid over the list keep clear of it.
+export const JOG_TRACK_WIDTH_PX = jogTrackWidth(TOUCH_FIRST.matches)

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
 import { JOG_TRACK_WIDTH_PX } from '../device'
+import { JOG_ARROW_HEIGHT_PX, JOG_GRIP_HEIGHT_PX, jogTriangle } from '../jog/sizes'
 import { useJog } from '../jog/useJog'
 
 // Fast scrolling for a history whose length nobody outside the agent knows (Claude Code keeps
@@ -23,12 +24,9 @@ const track = ref<HTMLElement>()
 const { offset, pulling, onPointerDown, onPointerMove, stop } = useJog(track, (lines) => emit('scroll', lines))
 onBeforeUnmount(stop)
 
-// The triangle in whole pixels with even room on every side (the border is 1 px): a half pixel left
-// blurs it off the middle.
-const triangleWidth = JOG_TRACK_WIDTH_PX - 6
-const triangleHeight = 2 * Math.round((triangleWidth * 0.85) / 2)
-const upPath = `M${triangleWidth / 2} 0 ${triangleWidth} ${triangleHeight}H0Z`
-const downPath = `M0 0H${triangleWidth}L${triangleWidth / 2} ${triangleHeight}Z`
+const triangle = jogTriangle(JOG_TRACK_WIDTH_PX)
+const arrowHeight = `${JOG_ARROW_HEIGHT_PX}px`
+const gripHeight = `${JOG_GRIP_HEIGHT_PX}px`
 </script>
 
 <template>
@@ -36,12 +34,13 @@ const downPath = `M0 0H${triangleWidth}L${triangleWidth / 2} ${triangleHeight}Z`
     <button
       v-if="arrows"
       type="button"
-      class="mb-1 flex h-10 w-full shrink-0 items-center justify-center rounded-full border border-line-strong bg-raised-strong text-dim hover:text-main"
-            :title="$t('terminal.jogTop')"
+      class="mb-1 flex w-full shrink-0 items-center justify-center rounded-full border border-line-strong bg-raised-strong text-dim hover:text-main"
+            :style="{ height: arrowHeight }"
+      :title="$t('terminal.jogTop')"
       :aria-label="$t('terminal.jogTop')"
       @click="emit('top')"
     >
-      <svg :width="triangleWidth" :height="triangleHeight" :viewBox="`0 0 ${triangleWidth} ${triangleHeight}`" aria-hidden="true"><path :d="upPath" fill="currentColor" /></svg>
+      <svg :width="triangle.width" :height="triangle.height" :viewBox="`0 0 ${triangle.width} ${triangle.height}`" aria-hidden="true"><path :d="triangle.up" fill="currentColor" /></svg>
     </button>
     <div
       ref="track"
@@ -54,21 +53,22 @@ const downPath = `M0 0H${triangleWidth}L${triangleWidth / 2} ${triangleHeight}Z`
     >
       <div class="absolute inset-y-2 left-1/2 w-0.5 -translate-x-1/2 rounded-full bg-raised" />
       <div
-        class="absolute top-1/2 left-1/2 h-12 w-full -translate-x-1/2 -translate-y-1/2 rounded-full border border-line-strong bg-raised-strong"
+        class="absolute top-1/2 left-1/2 w-full -translate-x-1/2 -translate-y-1/2 rounded-full border border-line-strong bg-raised-strong"
         :class="{ 'border-highlight-300 bg-highlight-300/30': pulling }"
-        :style="{ marginTop: `${offset}px` }"
+        :style="{ height: gripHeight, marginTop: `${offset}px` }"
       />
     </div>
     <button
       v-if="arrows"
       type="button"
-      class="mt-1 flex h-10 w-full shrink-0 items-center justify-center rounded-full border"
+      class="mt-1 flex w-full shrink-0 items-center justify-center rounded-full border"
       :class="newBelow ? 'border-accent-600 bg-accent-600 text-on-color hover:bg-accent-500' : 'border-line-strong bg-raised-strong text-dim hover:text-main'"
-            :title="$t('terminal.jogEnd')"
+            :style="{ height: arrowHeight }"
+      :title="$t('terminal.jogEnd')"
       :aria-label="$t('terminal.jogEnd')"
       @click="emit('end')"
     >
-      <svg :width="triangleWidth" :height="triangleHeight" :viewBox="`0 0 ${triangleWidth} ${triangleHeight}`" aria-hidden="true"><path :d="downPath" fill="currentColor" /></svg>
+      <svg :width="triangle.width" :height="triangle.height" :viewBox="`0 0 ${triangle.width} ${triangle.height}`" aria-hidden="true"><path :d="triangle.down" fill="currentColor" /></svg>
     </button>
   </div>
 </template>
