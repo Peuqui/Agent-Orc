@@ -17,5 +17,6 @@ export const COLUMN_TAB = window.self === window.top ? null : (window.frameEleme
 
 // Track width in pixels of the jog (scroll strip) at the right edge of a terminal or an answers
 // list. A finger needs about 40 px, a mouse less; kept a little under that, as the grip is
-// touched on the whole track. Things laid over the list keep clear of it.
-export const JOG_TRACK_WIDTH_PX = 20
+// touched on the whole track. With a mouse the track is narrower (on a desktop the finger width
+// looked oversized, 04.12.2026). Things laid over the list keep clear of it.
+export const JOG_TRACK_WIDTH_PX = TOUCH_FIRST.matches ? 20 : 16
