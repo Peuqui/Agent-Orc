@@ -8,7 +8,8 @@ import { useJog } from '../jog/useJog'
 // mechanics are the shared ones in jog/useJog.ts), with an arrow above it to the start and one
 // below it to the end. A touch anywhere on the track grabs the grip, so the track is wide (a
 // finger needs about 40 px, and the phones' own edge gesture eats the outermost ones; see
-// JOG_TRACK_WIDTH_PX); the arrows are as wide and tall enough to hit.
+// JOG_TRACK_WIDTH_PX); the arrows are as wide and tall enough to hit. A mouse needs less: there
+// arrows and grip are smaller (on a desktop the finger sizes looked oversized, 04.12.2026).
 const { arrows = true } = defineProps<{
   /** The arrow to the end is lit: below the view waits something the reader has not seen. */
   newBelow?: boolean
@@ -28,7 +29,7 @@ onBeforeUnmount(stop)
     <button
       v-if="arrows"
       type="button"
-      class="mb-1 flex h-10 w-full shrink-0 items-center justify-center rounded-full border border-line-strong bg-raised-strong text-dim hover:text-main"
+      class="mb-1 flex h-10 w-full pointer-fine:h-6 shrink-0 items-center justify-center rounded-full border border-line-strong bg-raised-strong text-dim hover:text-main"
       :title="$t('terminal.jogTop')"
       :aria-label="$t('terminal.jogTop')"
       @click="emit('top')"
@@ -46,7 +47,7 @@ onBeforeUnmount(stop)
     >
       <div class="absolute inset-y-2 left-1/2 w-0.5 -translate-x-1/2 rounded-full bg-raised" />
       <div
-        class="absolute top-1/2 left-1/2 h-12 w-full -translate-x-1/2 -translate-y-1/2 rounded-full border border-line-strong bg-raised-strong"
+        class="absolute top-1/2 left-1/2 h-12 w-full pointer-fine:h-8 -translate-x-1/2 -translate-y-1/2 rounded-full border border-line-strong bg-raised-strong"
         :class="{ 'border-highlight-300 bg-highlight-300/30': pulling }"
         :style="{ marginTop: `${offset}px` }"
       />
@@ -54,7 +55,7 @@ onBeforeUnmount(stop)
     <button
       v-if="arrows"
       type="button"
-      class="mt-1 flex h-10 w-full shrink-0 items-center justify-center rounded-full border"
+      class="mt-1 flex h-10 w-full pointer-fine:h-6 shrink-0 items-center justify-center rounded-full border"
       :class="newBelow ? 'border-accent-600 bg-accent-600 text-on-color hover:bg-accent-500' : 'border-line-strong bg-raised-strong text-dim hover:text-main'"
       :title="$t('terminal.jogEnd')"
       :aria-label="$t('terminal.jogEnd')"
