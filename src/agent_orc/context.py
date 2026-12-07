@@ -276,10 +276,18 @@ def claude_rate_limits(now: float) -> dict[str, Any] | None:
     the chips jump when a resting session refreshed its status line (07.12.2026: the five-hour
     window vanished and the week fell from 89 to 86 %). So per window: only reports whose window
     has not ended, of those the current one (latest reset), and the highest figure in it, since
-    usage within a window only grows. ``now`` is the caller's clock (the app's, faked in tests)."""
+    usage within a window only grows. ``now`` is the caller's clock (the app's, faked in tests).
+
+    The windows keep Claude's own order (five hours before the week), taken from the newest report
+    that names the most of them: the order of the files said nothing and let the chips swap places
+    (07.12.2026)."""
     current: dict[str, dict[str, Any]] = {}
-    for path in status_dir().glob(f"*{STATUS_SUFFIX}"):
+    order: list[str] = []
+    reports = sorted(status_dir().glob(f"*{STATUS_SUFFIX}"), key=lambda path: path.stat().st_mtime)
+    for path in reports:
         limits = json.loads(path.read_text(encoding="utf-8")).get("rate_limits") or {}
+        if len(limits) >= len(order):
+            order = list(limits)
         for name, window in limits.items():
             if window["resets_at"] <= now:
                 continue
@@ -293,7 +301,9 @@ def claude_rate_limits(now: float) -> dict[str, Any] | None:
                 )
             ):
                 current[name] = dict(window)
-    return current or None
+    ranked = [name for name in order if name in current]
+    ranked += [name for name in current if name not in order]
+    return {name: current[name] for name in ranked} or None
 
 
 # Per agent profile setting "quota": where the usage limits of that agent come from.

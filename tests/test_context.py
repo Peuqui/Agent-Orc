@@ -128,10 +128,13 @@ def test_rate_limits_take_each_window_from_every_report() -> None:
     }}), SESSION_START + 1)
     # Reported later, but without limits (older Claude versions omit them): ignored.
     touch(store_status("c-3", claude_status(1, None)), SESSION_START + 2)
-    assert claude_rate_limits(NOW) == {
+    limits = claude_rate_limits(NOW)
+    assert limits == {
         "five_hour": {"used_percentage": 13, "resets_at": later},
         "seven_day": {"used_percentage": 89, "resets_at": week},
     }
+    # In Claude's order, though the resting session's report (week only) is the newest.
+    assert list(limits or {}) == ["five_hour", "seven_day"]
 
 
 def test_rate_limits_drop_windows_that_have_ended() -> None:
