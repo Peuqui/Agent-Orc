@@ -266,18 +266,37 @@ def transcript_version(session: AgentSession) -> str | None:
     return f"{stat.st_mtime_ns}-{stat.st_size}"
 
 
-def claude_rate_limits() -> dict[str, Any] | None:
-    """Usage windows from the newest Claude status, e.g. {"five_hour": {"used_percentage": 5,
-    "resets_at": 1791111000}, "seven_day": ...}; None until a session has reported them."""
-    reports = sorted(status_dir().glob(f"*{STATUS_SUFFIX}"), key=lambda path: path.stat().st_mtime)
-    for path in reversed(reports):
-        limits = json.loads(path.read_text(encoding="utf-8")).get("rate_limits")
-        if limits:
-            return dict(limits)
-    return None
+def claude_rate_limits(now: float) -> dict[str, Any] | None:
+    """The account's current usage windows, e.g. {"five_hour": {"used_percentage": 5,
+    "resets_at": 1791111000}, "seven_day": ...}, gathered from the status of every Claude session;
+    None while none reports a window that is still running.
+
+    Each session reports what Claude last told it, so a resting one keeps an old state: a window
+    that has ended since, or a lower figure for the current one. Taking only the newest report let
+    the chips jump when a resting session refreshed its status line (07.12.2026: the five-hour
+    window vanished and the week fell from 89 to 86 %). So per window: only reports whose window
+    has not ended, of those the current one (latest reset), and the highest figure in it, since
+    usage within a window only grows. ``now`` is the caller's clock (the app's, faked in tests)."""
+    current: dict[str, dict[str, Any]] = {}
+    for path in status_dir().glob(f"*{STATUS_SUFFIX}"):
+        limits = json.loads(path.read_text(encoding="utf-8")).get("rate_limits") or {}
+        for name, window in limits.items():
+            if window["resets_at"] <= now:
+                continue
+            known = current.get(name)
+            if (
+                known is None
+                or window["resets_at"] > known["resets_at"]
+                or (
+                    window["resets_at"] == known["resets_at"]
+                    and window["used_percentage"] > known["used_percentage"]
+                )
+            ):
+                current[name] = dict(window)
+    return current or None
 
 
 # Per agent profile setting "quota": where the usage limits of that agent come from.
-QUOTA_SOURCES: dict[str, Callable[[], dict[str, Any] | None]] = {
+QUOTA_SOURCES: dict[str, Callable[[float], dict[str, Any] | None]] = {
     "claude": claude_rate_limits,
 }

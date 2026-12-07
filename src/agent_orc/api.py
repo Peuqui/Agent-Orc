@@ -1416,7 +1416,8 @@ def create_app(
             profile = config.agents.get(session.profile) if session else None
             if session is None or profile is None or profile.quota is None:
                 continue
-            reset = next_reset(QUOTA_SOURCES[profile.quota](), clock())
+            now = clock()
+            reset = next_reset(QUOTA_SOURCES[profile.quota](now), now)
             if reset is None:
                 continue
             resume = config.limit_resume
@@ -2192,7 +2193,7 @@ def create_app(
             {
                 "profile": name,
                 "label": profile.label,
-                "windows": QUOTA_SOURCES[profile.quota]() or {},
+                "windows": QUOTA_SOURCES[profile.quota](clock()) or {},
             }
             for name, profile in config.agents.items()
             if profile.quota is not None

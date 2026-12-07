@@ -110,15 +110,41 @@ def test_status_line_text() -> None:
     assert status_line(claude_status(None, None)) == "Opus 5.5 (1M context)"
 
 
-def test_rate_limits_come_from_the_newest_report() -> None:
-    assert claude_rate_limits() is None
-    older = {"five_hour": {"used_percentage": 5, "resets_at": 100}}
-    newer = {"five_hour": {"used_percentage": 7, "resets_at": 100}}
-    touch(store_status("a-1", {**claude_status(1, None), "rate_limits": older}), SESSION_START)
-    touch(store_status("b-2", {**claude_status(1, None), "rate_limits": newer}), SESSION_START + 1)
+NOW = 1_800_000_000.0
+
+
+def test_rate_limits_take_each_window_from_every_report() -> None:
+    assert claude_rate_limits(NOW) is None
+    later = NOW + 3600
+    week = NOW + 86400
+    # A working session: both windows, the current figures.
+    touch(store_status("a-1", {**claude_status(1, None), "rate_limits": {
+        "five_hour": {"used_percentage": 13, "resets_at": later},
+        "seven_day": {"used_percentage": 89, "resets_at": week},
+    }}), SESSION_START)
+    # A resting session refreshed its status line last: no five-hour window, an older week figure.
+    touch(store_status("b-2", {**claude_status(1, None), "rate_limits": {
+        "seven_day": {"used_percentage": 86, "resets_at": week},
+    }}), SESSION_START + 1)
     # Reported later, but without limits (older Claude versions omit them): ignored.
     touch(store_status("c-3", claude_status(1, None)), SESSION_START + 2)
-    assert claude_rate_limits() == newer
+    assert claude_rate_limits(NOW) == {
+        "five_hour": {"used_percentage": 13, "resets_at": later},
+        "seven_day": {"used_percentage": 89, "resets_at": week},
+    }
+
+
+def test_rate_limits_drop_windows_that_have_ended() -> None:
+    later = NOW + 3600
+    touch(store_status("a-1", {**claude_status(1, None), "rate_limits": {
+        "five_hour": {"used_percentage": 80, "resets_at": NOW - 60},
+    }}), SESSION_START + 1)
+    touch(store_status("b-2", {**claude_status(1, None), "rate_limits": {
+        "five_hour": {"used_percentage": 3, "resets_at": later},
+    }}), SESSION_START)
+    assert claude_rate_limits(NOW) == {"five_hour": {"used_percentage": 3, "resets_at": later}}
+    store_status("b-2", claude_status(1, None))
+    assert claude_rate_limits(NOW) is None
 
 
 def test_compaction_marks_a_resting_agent_as_working_until_it_is_done(
