@@ -3,7 +3,7 @@
 // before Claude Code compacts it, see handover.py).
 const QUOTA_WARN_PERCENT = 50
 const QUOTA_CRITICAL_PERCENT = 70
-const CONTEXT_WARN_PERCENT = 80
+const CONTEXT_WARN_PERCENT = 60
 
 export type UsageLevel = 'normal' | 'warn' | 'critical'
 

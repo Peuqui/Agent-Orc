@@ -81,7 +81,7 @@ def test_stored_status_is_reported() -> None:
         "model": "Opus 5.5 (1M context)",
         "effort": "medium",
         "context_tokens": 48621,
-        "context_window": 1_000_000,
+        "context_percent": 5,
     }
 
 

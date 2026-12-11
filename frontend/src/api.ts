@@ -251,10 +251,10 @@ export interface HandoverSettings {
   /** Hand over to a fresh session (/clear and the handover read in) instead of going on. */
   fresh: boolean
   advice_percent: number
-  /** Where Claude Code compacts, as a share of the window. */
+  /** Where Claude Code compacts, as a share of the fill it reports. */
   compact_percent: number
-  /** Due once fewer tokens than this are left before that point. */
-  reserve_tokens: number
+  /** Due once less than this share is left before that point. */
+  reserve_percent: number
 }
 
 export interface AgentSession {
@@ -322,9 +322,10 @@ export interface AgentSession {
   pending_ultracode: boolean | null
   /** A model change of a busy agent waits until the current answer is finished. */
   pending_model: string | null
-  /** Occupied context window in tokens; null when unknown. */
+  /** Occupied context in tokens and as the share Claude reports (against the window it works
+   * with, not the nominal one); null when unknown. */
   context_tokens: number | null
-  context_window: number | null
+  context_percent: number | null
 }
 
 /** One usage window of an account, e.g. five hours or a week; resets_at in Unix seconds. */

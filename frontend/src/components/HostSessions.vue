@@ -232,11 +232,6 @@ function permissionLabel(mode: string): string {
   return te(`permission.modes.${mode}`) ? t(`permission.modes.${mode}`) : mode
 }
 
-function contextPercent(session: AgentSession): number {
-  if (session.context_tokens == null || !session.context_window) return 0
-  return Math.round((session.context_tokens / session.context_window) * 100)
-}
-
 function requestHandover(session: AgentSession): void {
   void run(() => api.requestHandover(session.id))
 }
@@ -419,9 +414,9 @@ function resumeWith(session: AgentSession, model: string | null, effort: string 
         <!-- Context left, effort right; where both do not fit in one row, the effort wraps. -->
         <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <ContextMeter
-            v-if="session.context_tokens != null && session.context_window != null"
+            v-if="session.context_tokens != null && session.context_percent != null"
             :tokens="session.context_tokens"
-            :window="session.context_window"
+            :percent="session.context_percent"
             :handover-due="session.handover.due"
           />
           <ReasoningControl
@@ -454,7 +449,7 @@ function resumeWith(session: AgentSession, model: string | null, effort: string 
           v-if="session.handover.recommended"
           class="flex flex-wrap items-center gap-2 rounded-lg border border-highlight-700 bg-highlight-950/40 px-3 py-2 text-sm text-highlight-200"
         >
-          <span class="flex-1">{{ $t('handover.advice', { percent: contextPercent(session) }) }}</span>
+          <span class="flex-1">{{ $t('handover.advice', { percent: session.context_percent }) }}</span>
           <button class="btn-secondary btn-small" :title="$t('handover.requestHint')" @click="requestHandover(session)">
             {{ $t('handover.request') }}
           </button>

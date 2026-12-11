@@ -227,7 +227,11 @@ def status_line(status: dict[str, Any]) -> str:
 
 
 def session_status(session: AgentSession) -> dict[str, Any]:
-    """Model and context window of a session; empty if it has not reported since it started."""
+    """Model and context fill of a session; empty if it has not reported since it started.
+
+    The fill is the share Claude reports itself (`used_percentage`): it counts against the window
+    Claude actually works with (about 400,000 tokens on a "1M" model, where it compacts at 92 %),
+    not against the nominal `context_window_size`."""
     path = status_file(session.id)
     if not path.is_file() or path.stat().st_mtime < session.created:
         return {}
@@ -239,7 +243,7 @@ def session_status(session: AgentSession) -> dict[str, Any]:
         "model": status["model"]["display_name"],
         "effort": (status.get("effort") or {}).get("level"),
         "context_tokens": sum(usage.get(field, 0) for field in CONTEXT_FIELDS) if usage else None,
-        "context_window": window.get("context_window_size"),
+        "context_percent": window.get("used_percentage"),
     }
 
 

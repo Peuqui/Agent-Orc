@@ -493,10 +493,10 @@ onBeforeUnmount(() => {
       </button>
       <!-- State on the left, the buttons acting on the agent on the right. -->
       <ContextMeter
-        v-if="session && session.context_tokens != null && session.context_window != null"
+        v-if="session && session.context_tokens != null && session.context_percent != null"
         compact
         :tokens="session.context_tokens"
-        :window="session.context_window"
+        :percent="session.context_percent"
         :handover-due="session.handover.due"
       />
       <!-- Embedded in the workspace, the column's tab names the agent already (not on phones). -->

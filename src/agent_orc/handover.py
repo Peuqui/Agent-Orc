@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from agent_orc.attachments import AGENT_ORC_DIR
-from agent_orc.config import HANDOVER_FILE_PLACEHOLDER, PERCENT, HandoverConfig
+from agent_orc.config import HANDOVER_FILE_PLACEHOLDER, HandoverConfig
 from agent_orc.context import session_status
 from agent_orc.effort import agent_settings_file
 from agent_orc.sessions import AgentSession
@@ -74,37 +74,28 @@ SESSION_START_EVENT = "SessionStart"
 class HandoverAdvice:
     # Beyond the advice share, or due.
     recommended: bool
-    # Fewer tokens than the reserve left before Claude Code compacts.
+    # Less than the reserve left before Claude Code compacts.
     due: bool
 
 
-def context_usage(session: AgentSession) -> tuple[int, int] | None:
-    """Tokens in the agent's context and the size of its window; None while not reported."""
-    status = session_status(session)
-    tokens, window = status.get("context_tokens"), status.get("context_window")
-    if tokens is None or not window:
-        return None
-    return int(tokens), int(window)
+def context_percent(session: AgentSession) -> int | None:
+    """How full the agent's context is, as Claude reports it; None while not reported."""
+    return session_status(session).get("context_percent")
 
 
-def context_percent(session: AgentSession) -> float | None:
-    usage = context_usage(session)
-    return None if usage is None else usage[0] / usage[1] * PERCENT
-
-
-def assess(tokens: int, window: int, config: HandoverConfig) -> HandoverAdvice:
-    """Due once fewer than the reserve are left before Claude Code compacts; advised from the
-    advice share on, and whenever it is due (on a small window that comes first)."""
-    due = tokens >= window * config.compact_percent / PERCENT - config.reserve_tokens
-    advised = tokens / window * PERCENT >= config.advice_percent
+def assess(percent: float, config: HandoverConfig) -> HandoverAdvice:
+    """Due once less than the reserve is left before Claude Code compacts; advised from the
+    advice share on, and whenever it is due."""
+    due = percent >= config.compact_percent - config.reserve_percent
+    advised = percent >= config.advice_percent
     return HandoverAdvice(recommended=due or advised, due=due)
 
 
 def advise(session: AgentSession, config: HandoverConfig) -> HandoverAdvice:
-    usage = context_usage(session) if session.running else None
-    if usage is None:
+    percent = context_percent(session) if session.running else None
+    if percent is None:
         return HandoverAdvice(recommended=False, due=False)
-    return assess(*usage, config)
+    return assess(percent, config)
 
 
 def handover_prompt(prompt: str) -> str:

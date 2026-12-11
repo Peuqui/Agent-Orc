@@ -127,14 +127,13 @@ class HandoverConfig(StrictModel):
     # From here on the card advises the handover, and a push message says so once while
     # automatic handovers are off: early enough for the user to ask for it.
     advice_percent: int
-    # Where Claude Code compacts the context by itself, as a share of the window (measured: about
-    # 97 %).
+    # Where Claude Code compacts the context by itself, in the fill Claude reports (measured on
+    # 100 compactions: about 367,000 tokens, 92 % of the 400,000 it works with).
     compact_percent: int
-    # The handover is due once fewer tokens than this are left before that point (typed into the
-    # agent while automatic handovers are on): room for the request, the document and what the agent
-    # still does meanwhile, the same whatever the size of the window (as a share it would be 20,000
-    # tokens of a million but 4,000 of 200,000).
-    reserve_tokens: int
+    # The handover is due once less than this share is left before that point (typed into the
+    # agent while automatic handovers are on): room for the request, the document and what the
+    # agent still does meanwhile.
+    reserve_percent: int
     # Typed into the agent to ask for its handover once its context is nearly full.
     prompt: str
     # Typed into the agent when the user asks for a handover before that (the agent's menu).
@@ -149,8 +148,8 @@ class HandoverConfig(StrictModel):
     def shares_and_reserve_fit(self) -> Self:
         if not 0 < self.compact_percent <= PERCENT or not 0 < self.advice_percent <= PERCENT:
             raise ValueError("handover: advice_percent and compact_percent are shares, 1 to 100")
-        if self.reserve_tokens <= 0:
-            raise ValueError("handover: reserve_tokens must be above 0")
+        if not 0 < self.reserve_percent < self.compact_percent:
+            raise ValueError("handover: reserve_percent must be above 0 and below compact_percent")
         return self
 
 

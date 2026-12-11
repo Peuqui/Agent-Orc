@@ -2295,7 +2295,7 @@ def create_app(
         scheduled: list[ScheduledPrompt],
         seen: dict[str, str],
     ) -> dict[str, Any]:
-        empty = {"model": None, "context_tokens": None, "context_window": None}
+        empty = {"model": None, "context_tokens": None, "context_percent": None}
         pending = pending_effort.get(session.id)
         levels, levels_problem = card_levels(session)
         status = session_status(session)
@@ -2638,7 +2638,7 @@ def create_app(
             "fresh": switches.fresh,
             "advice_percent": config.handover.advice_percent,
             "compact_percent": config.handover.compact_percent,
-            "reserve_tokens": config.handover.reserve_tokens,
+            "reserve_percent": config.handover.reserve_percent,
         }
 
     @app.put("/api/handover", dependencies=authenticated, status_code=status.HTTP_204_NO_CONTENT)

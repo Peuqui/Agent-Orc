@@ -5,18 +5,16 @@ import { useTokenFormat } from '../composables/useTokenFormat'
 import { contextLevel } from '../usage'
 import UsageMeter from './UsageMeter.vue'
 
-// The agent's context window: the tokens too where there is room, unless compact. Red once its
-// handover is due.
-const props = defineProps<{ tokens: number; window: number; handoverDue: boolean; compact?: boolean }>()
+// The agent's context fill, as Claude reports it (against the window it works with): the tokens
+// too where there is room, unless compact. Red once its handover is due.
+const props = defineProps<{ tokens: number; percent: number; handoverDue: boolean; compact?: boolean }>()
 const { t } = useI18n()
 const formatTokens = useTokenFormat()
 
-const percent = computed(() => Math.min(100, Math.round((props.tokens / props.window) * 100)))
 const text = computed(() =>
   t('sessions.context', {
     used: formatTokens(props.tokens),
-    total: formatTokens(props.window),
-    percent: percent.value,
+    percent: props.percent,
   }),
 )
 </script>

@@ -102,8 +102,6 @@ def config(home: Path, socket_name: str) -> Config:
     raw["server"]["cookie_secure"] = False  # TestClient talks plain HTTP
     raw["files"]["base_dir"] = str(home / "projects")
     raw["tmux"]["socket_name"] = socket_name
-    # The test windows hold 1000 tokens: due from 950 on (97 % less a reserve of 20).
-    raw["handover"]["reserve_tokens"] = 20
     raw["agents"] = {
         "sleeper": {
             "label": "Sleeper",
@@ -940,13 +938,13 @@ def test_sessions_report_model_and_context(
     usage = {"input_tokens": 10, "cache_creation_input_tokens": 20, "cache_read_input_tokens": 300}
     status = {
         "model": {"display_name": "Opus 5.5 (1M context)"},
-        "context_window": {"context_window_size": 1_000_000, "current_usage": usage},
+        "context_window": {"current_usage": usage, "used_percentage": 7},
     }
     store_status(session_id, status)
     listed = client.get("/api/sessions").json()[0]
     assert listed["model"] == "Opus 5.5 (1M context)"
     assert listed["context_tokens"] == 330
-    assert listed["context_window"] == 1_000_000
+    assert listed["context_percent"] == 7
 
 
 def test_agent_knows_its_session_id(client: TestClient, home: Path, socket_name: str) -> None:
@@ -1506,12 +1504,12 @@ def test_changes_of_an_agents_project(client: TestClient, home: Path) -> None:
     assert other.status_code == 404
 
 
-def report_context(session_id: str, tokens: int, transcript: Path | None = None) -> None:
+def report_context(session_id: str, percent: int, transcript: Path | None = None) -> None:
     status: dict[str, Any] = {
         "model": {"display_name": "Opus"},
         "context_window": {
-            "context_window_size": 1000,
-            "current_usage": {"input_tokens": tokens},
+            "current_usage": {"input_tokens": percent * 10},
+            "used_percentage": percent,
         },
     }
     if transcript is not None:
@@ -1538,7 +1536,7 @@ def test_handover_is_advised_then_due_and_typed_even_into_a_working_agent(
     monkeypatch.setenv("XDG_STATE_HOME", str(home / "state"))
     session_id = start_shell(client, home / "projects")
     transcript = answered_at(home / "conversation.jsonl", clock())
-    report_context(session_id, 880, transcript)
+    report_context(session_id, 70, transcript)
     store_activity(session_id, busy=True)
     listed = client.get("/api/sessions").json()[0]
     assert listed["handover"] == {"recommended": False, "due": False, "progress": None}
@@ -1549,10 +1547,10 @@ def test_handover_is_advised_then_due_and_typed_even_into_a_working_agent(
         "warning_seconds": 10 * 60,
     }
 
-    report_context(session_id, 920, transcript)
+    report_context(session_id, 78, transcript)
     handover = client.get("/api/sessions").json()[0]["handover"]
     assert (handover["recommended"], handover["due"]) == (True, False)
-    report_context(session_id, 960, transcript)
+    report_context(session_id, 85, transcript)
     handover = client.get("/api/sessions").json()[0]["handover"]
     assert (handover["recommended"], handover["due"]) == (True, True)
 
@@ -1599,13 +1597,13 @@ def test_automatic_handover_runs_once_per_filling(
         client.post("/api/login", json={"password": PASSWORD})
         session_id = start_shell(client, home / "projects")
         # Advised, but not due yet: nothing is typed.
-        report_context(session_id, 920)
+        report_context(session_id, 78)
         store_activity(session_id, busy=True)
         time.sleep(0.5)
         assert client.get("/api/sessions").json()[0]["handover"]["progress"] is None
         # Due while it waits for a permission: only once that is answered.
         request = open_request(session_id, {"tool_name": "Bash", "tool_input": {"command": "ls"}})
-        report_context(session_id, 960)
+        report_context(session_id, 85)
         time.sleep(0.5)
         assert client.get("/api/sessions").json()[0]["handover"]["progress"] is None
         close_request(request.id)
@@ -1621,16 +1619,15 @@ def test_automatic_handover_runs_once_per_filling(
         time.sleep(0.5)
         assert client.get("/api/sessions").json()[0]["handover"]["progress"] == "done"
         # A status without usage (a new turn before its first answer) is no new filling.
-        window = {"context_window_size": 1000}
-        store_status(session_id, {"model": {"display_name": "Opus"}, "context_window": window})
+        store_status(session_id, {"model": {"display_name": "Opus"}, "context_window": {}})
         time.sleep(0.5)
-        report_context(session_id, 960)
+        report_context(session_id, 85)
         time.sleep(0.5)
         assert client.get("/api/sessions").json()[0]["handover"]["progress"] == "done"
         # Compacted, the context is small again; the next filling is asked for anew.
-        report_context(session_id, 300)
+        report_context(session_id, 30)
         assert progress_becomes(client, None)
-        report_context(session_id, 960)
+        report_context(session_id, 85)
         assert progress_becomes(client, "asked")
 
 
@@ -1648,7 +1645,7 @@ def test_a_written_handover_is_not_asked_again_after_a_restart(
     with automatic_handovers(config, clock, monkeypatch, auto=True) as client:
         client.post("/api/login", json={"password": PASSWORD})
         session_id = start_shell(client, home / "projects")
-        report_context(session_id, 960)
+        report_context(session_id, 85)
         store_activity(session_id, busy=True)
         assert progress_becomes(client, "working")
         store_activity(session_id, busy=False)
@@ -1669,7 +1666,7 @@ def test_an_early_handover_by_hand_is_a_plain_request_and_ends_with_the_next_inp
     with automatic_handovers(config, clock, monkeypatch, auto=True) as client:
         client.post("/api/login", json={"password": PASSWORD})
         session_id = start_shell(client, home / "projects")
-        report_context(session_id, 300)
+        report_context(session_id, 30)
         store_activity(session_id, busy=False)
         assert client.post(f"/api/sessions/{session_id}/handover").status_code == 204
         assert wait_for_text(client, session_id, "Write a handover document")
@@ -1693,11 +1690,11 @@ def test_without_automatic_handovers_the_advice_comes_early_and_once(
         client.post("/api/login", json={"password": PASSWORD})
         session_id = start_shell(client, home / "projects")
         # From the advice share on, also while the agent works.
-        report_context(session_id, 920)
+        report_context(session_id, 78)
         store_activity(session_id, busy=True)
         assert progress_becomes(client, "advised")
         # Due, it is not typed, and the advice stays the one already given.
-        report_context(session_id, 960)
+        report_context(session_id, 85)
         store_activity(session_id, busy=False)
         time.sleep(0.5)
         assert client.get("/api/sessions").json()[0]["handover"]["progress"] == "advised"
@@ -1710,9 +1707,9 @@ def test_automatic_handover_setting_is_kept(
     settings = {
         "auto": True,
         "fresh": True,
-        "advice_percent": 90,
-        "compact_percent": 97,
-        "reserve_tokens": 20,
+        "advice_percent": 75,
+        "compact_percent": 92,
+        "reserve_percent": 12,
     }
     assert client.get("/api/handover").json() == settings
     assert client.put("/api/handover", json={"auto": False, "fresh": False}).status_code == 204
@@ -1737,7 +1734,7 @@ def test_a_handover_to_a_fresh_session_clears_and_has_the_new_one_read_it(
         old = home / ".claude" / "projects" / "-p" / "old.jsonl"
         old.parent.mkdir(parents=True)
         old.write_text("", encoding="utf-8")
-        report_context(session_id, 960, old)
+        report_context(session_id, 85, old)
         store_activity(session_id, busy=True)
         # Asked to write the handover to its file and stop, not to go on.
         assert progress_becomes(client, "working")
@@ -1781,7 +1778,7 @@ def test_a_handover_to_a_fresh_session_clears_and_has_the_new_one_read_it(
         text = client.get(f"/api/sessions/{session_id}/text").json()["text"]
         assert text.index("/clear") < text.index("This goes on from a handover")
         # The new conversation is small: the next filling starts anew.
-        report_context(session_id, 100, home / ".claude" / "projects" / "-p" / "new.jsonl")
+        report_context(session_id, 10, home / ".claude" / "projects" / "-p" / "new.jsonl")
         assert progress_becomes(client, None)
 
 
@@ -2115,7 +2112,7 @@ def test_keep_warm_prompts_a_resting_agent_before_its_cache_expires(
         session_id = start_shell(client, home / "projects")
         transcript = home / "conversation.jsonl"
         # Resting for 57 minutes: within the last five of the hour.
-        report_context(session_id, 100, answered_at(transcript, clock() - 57 * 60))
+        report_context(session_id, 10, answered_at(transcript, clock() - 57 * 60))
         store_activity(session_id, busy=False)
         entry = client.get("/api/sessions").json()[0]["keep_warm"]
         # The most in a row comes from the shared settings of the menu.
@@ -2134,7 +2131,7 @@ def test_keep_warm_prompts_a_resting_agent_before_its_cache_expires(
         # Answered: the cache is warm again, so it is not asked again, until the end nears.
         store_activity(session_id, busy=True)
         time.sleep(0.5)
-        report_context(session_id, 100, answered_at(transcript, clock()))
+        report_context(session_id, 10, answered_at(transcript, clock()))
         store_activity(session_id, busy=False)
         time.sleep(0.5)
         assert client.get("/api/sessions").json()[0]["keep_warm"]["pings"] == 1
@@ -2143,7 +2140,7 @@ def test_keep_warm_prompts_a_resting_agent_before_its_cache_expires(
 
         # At most two in a row; the user's next input starts the count anew.
         store_activity(session_id, busy=True)
-        report_context(session_id, 100, answered_at(transcript, clock()))
+        report_context(session_id, 10, answered_at(transcript, clock()))
         store_activity(session_id, busy=False)
         time.sleep(0.5)
         clock.advance(56 * 60)
@@ -2221,7 +2218,7 @@ def test_a_local_models_window_is_its_ttl_after_the_last_answer_and_keep_warm_us
     with local_model_client(config, clock, ["sh", "-c", "[ {model} = m ] && echo 3600"]) as client:
         client.post("/api/login", json={"password": PASSWORD})
         session_id = start_local_model(client, home / "projects")
-        report_context(session_id, 100, answered_locally(home / "conversation.jsonl", answer_time))
+        report_context(session_id, 10, answered_locally(home / "conversation.jsonl", answer_time))
         store_activity(session_id, busy=False)
         card = client.get("/api/sessions").json()[0]
         assert card["cache"]["last_request"] == answer_time
@@ -2241,7 +2238,7 @@ def test_a_model_without_a_ttl_has_no_window(
     with local_model_client(config, clock, ["true"]) as client:
         client.post("/api/login", json={"password": PASSWORD})
         session_id = start_local_model(client, home / "projects")
-        report_context(session_id, 100, answered_locally(home / "c.jsonl", clock()))
+        report_context(session_id, 10, answered_locally(home / "c.jsonl", clock()))
         assert client.get("/api/sessions").json()[0]["cache"] is None
 
 
@@ -2253,7 +2250,7 @@ def test_a_failing_ttl_command_leaves_the_list_and_only_that_agent_without_a_win
     ) as client:
         client.post("/api/login", json={"password": PASSWORD})
         session_id = start_local_model(client, home / "projects")
-        report_context(session_id, 100, answered_locally(home / "c.jsonl", clock()))
+        report_context(session_id, 10, answered_locally(home / "c.jsonl", clock()))
         listed = client.get("/api/sessions")
         assert listed.status_code == 200
         assert listed.json()[0]["cache"] is None

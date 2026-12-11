@@ -28,9 +28,9 @@ from agent_orc.handover import (
 from agent_orc.sessions import SESSION_ENV
 
 CONFIG = HandoverConfig(
-    advice_percent=90,
-    compact_percent=97,
-    reserve_tokens=50_000,
+    advice_percent=75,
+    compact_percent=92,
+    reserve_percent=12,
     prompt="p",
     early_prompt="e",
     fresh_prompt="write {file}",
@@ -52,14 +52,12 @@ def test_done_or_advised_stays_whatever_the_agent_does() -> None:
         assert follow_course(progress, busy=True) == progress
 
 
-def test_the_handover_is_due_a_reserve_of_tokens_before_the_compaction() -> None:
-    # A million: compaction at 970,000, due from 920,000 on (92 %), advised from 90 % on.
-    assert assess(899_000, 1_000_000, CONFIG) == HandoverAdvice(recommended=False, due=False)
-    assert assess(905_000, 1_000_000, CONFIG) == HandoverAdvice(recommended=True, due=False)
-    assert assess(920_000, 1_000_000, CONFIG) == HandoverAdvice(recommended=True, due=True)
-    # 200,000: due from 144,000 on (72 %), before the advice share, which it advises then too.
-    assert assess(143_000, 200_000, CONFIG) == HandoverAdvice(recommended=False, due=False)
-    assert assess(144_000, 200_000, CONFIG) == HandoverAdvice(recommended=True, due=True)
+def test_the_handover_is_due_a_reserve_before_the_compaction() -> None:
+    # Compaction at 92 %, due from 80 % on (a reserve of 12), advised from 75 % on.
+    assert assess(74, CONFIG) == HandoverAdvice(recommended=False, due=False)
+    assert assess(75, CONFIG) == HandoverAdvice(recommended=True, due=False)
+    assert assess(79, CONFIG) == HandoverAdvice(recommended=True, due=False)
+    assert assess(80, CONFIG) == HandoverAdvice(recommended=True, due=True)
 
 
 def test_the_prompts_name_the_handover_file() -> None:
