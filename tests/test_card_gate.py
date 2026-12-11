@@ -66,6 +66,7 @@ class Fake:
     hold_requested: dict[str, Any] | None = None
     seen: list[web.Request] = field(default_factory=list)
     messages: int = 0
+    breaks_off: bool = False
 
 
 @asynccontextmanager
@@ -96,6 +97,10 @@ def llama_swap_app(fake: Fake) -> web.Application:
         for index in range(3):
             await answer.write(f"data: part{index}\n\n".encode())
             await asyncio.sleep(0.2)
+            if fake.breaks_off:
+                assert request.transport is not None
+                request.transport.close()
+                break
         return answer
 
     app = web.Application()
@@ -362,3 +367,21 @@ def test_the_app_runs_the_gate_beside_itself_and_ends_it(tmp_path: Path) -> None
         assert ask() == 401
     with pytest.raises(urllib.error.URLError):
         ask()
+
+
+def test_an_answer_that_breaks_off_stays_incomplete_and_is_logged_without_a_traceback(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def scenario(
+        base: str, fake: Fake, turned: TurnedAway, client: aiohttp.ClientSession
+    ) -> None:
+        fake.running = [{"model": MODEL, "state": "ready"}]
+        fake.breaks_off = True
+        async with client.post(f"{base}/v1/messages", json=MESSAGE, headers=api_key()) as answer:
+            assert answer.status == 200
+            with pytest.raises(aiohttp.ClientPayloadError):
+                await answer.read()
+
+    run_gate(scenario)
+    assert "answer to /v1/messages broke off" in caplog.text
+    assert "Exception in ASGI application" not in caplog.text

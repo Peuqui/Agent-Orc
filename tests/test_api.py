@@ -17,9 +17,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import aiohttp
 import pytest
 import uvicorn
 import yaml
+from aiohttp import web
 from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketTestSession
 from starlette.websockets import WebSocketDisconnect
@@ -3494,6 +3496,75 @@ def test_another_machines_page_is_this_apps_own_and_only_its_api_is_handed_on(
         answer = client.get("/hosts/Aragon/api/agents")
         assert answer.json()[0]["name"] == "sleeper"
         assert answer.headers[BUILD_ID_HEADER] == "this-build"
+
+
+def test_another_machines_answer_that_breaks_off_stays_incomplete_and_is_logged(
+    config: Config, clock: FakeClock, monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:  # fmt: skip
+    """With the PWA served, so the answer also passes the middleware that names the build."""
+    monkeypatch.setattr("agent_orc.api.keep_tunnel_open", idle_tunnel)
+    # A short path: a socket's address holds 107 bytes.
+    state = Path(tempfile.mkdtemp(prefix="orc"))
+    monkeypatch.setenv("XDG_STATE_HOME", str(state))
+    tunnel_end = state_dir() / "run" / "host-Aragon.sock"
+    prepare_socket(tunnel_end)
+    static = tmp_path / "pwa"
+    (static / "assets").mkdir(parents=True)
+    (static / "index.html").write_text("<p>page</p>")
+    (static / BUILD_ID_FILE).write_text("this-build")
+    app_socket = state / "app.sock"
+    with_hosts = config.model_copy(
+        update={
+            "server": ServerConfig(socket=app_socket),
+            "hosts": {"Aragon": HostConfig(ssh=[["nowhere"]], socket="unused")},
+        }
+    )
+
+    async def breaks_off(request: web.Request) -> web.StreamResponse:
+        answer = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
+        await answer.prepare(request)
+        await answer.write(b"data: part\n\n")
+        await asyncio.sleep(0.2)
+        assert request.transport is not None
+        request.transport.close()
+        return answer
+
+    async def run() -> None:
+        other = web.Application()
+        other.router.add_get("/api/events", breaks_off)
+        runner = web.AppRunner(other)
+        await runner.setup()
+        await web.UnixSite(runner, str(tunnel_end)).start()
+        app = create_app(with_hosts, None, static_dir=static, clock=clock)
+        # Without a logging setup of its own, which would take the records away from caplog.
+        server = uvicorn.Server(
+            uvicorn.Config(app, uds=str(app_socket), loop="asyncio", log_config=None)
+        )
+        task = asyncio.create_task(server.serve())
+        while not server.started:
+            await asyncio.sleep(0.01)
+        try:
+            connector = aiohttp.UnixConnector(path=str(app_socket))
+            async with (
+                aiohttp.ClientSession(connector=connector) as client,
+                client.get("http://app/hosts/Aragon/api/events") as answer,
+            ):
+                assert answer.status == 200
+                assert answer.headers[BUILD_ID_HEADER] == "this-build"
+                with pytest.raises(aiohttp.ClientPayloadError):
+                    await answer.read()
+        finally:
+            server.should_exit = True
+            await task
+            await runner.cleanup()
+
+    try:
+        asyncio.run(run())
+    finally:
+        shutil.rmtree(state)
+    assert "answer to /api/events broke off" in caplog.text
+    assert "Exception in ASGI application" not in caplog.text
 
 
 def test_the_messages_of_another_machines_agents_are_sent_from_here(

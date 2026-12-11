@@ -21,6 +21,7 @@ from typing import Any, Literal
 import aiohttp
 from fastapi import Request, WebSocket
 from fastapi.responses import Response, StreamingResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.websockets import WebSocketState
 
 from agent_orc.config import HostConfig
@@ -87,6 +88,10 @@ class HostUnreachableError(RuntimeError):
 
 class UnknownHostError(LookupError):
     """No machine of this name is configured."""
+
+
+class AnswerBrokeOffError(RuntimeError):
+    """The upstream's answer ended in the middle (see CloseBrokenOffAnswers)."""
 
 
 def tunnel_command(local_socket: Path, remote_socket: str, way: list[str]) -> list[str]:
@@ -391,12 +396,32 @@ def response_headers(headers: Iterable[tuple[str, str]]) -> dict[str, str]:
 
 
 async def chunks(upstream: aiohttp.ClientResponse) -> AsyncGenerator[bytes]:
-    """The upstream's answer as it arrives (the card gate streams with it as well)."""
+    """The upstream's answer as it arrives (the card gate streams with it as well). One that breaks
+    off is logged and raises AnswerBrokeOffError: the machine went away, or its tunnel was ended."""
     try:
         async for chunk in upstream.content.iter_any():
             yield chunk
+    except aiohttp.ClientError as error:
+        logger.warning("answer to %s broke off: %s", upstream.url.path, error)
+        raise AnswerBrokeOffError from error
     finally:
         upstream.close()
+
+
+class CloseBrokenOffAnswers:
+    """Middleware for an app that hands answers on with `chunks`: one that broke off ends here
+    without its end being sent, so the server closes the connection and the caller sees an
+    incomplete answer, not a short one. The app must have no `app.middleware("http")`: that
+    sends the end all the same."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await self.app(scope, receive, send)
+        except AnswerBrokeOffError:
+            return  # logged where it broke off
 
 
 def request_headers(request: Request) -> list[tuple[str, str]]:

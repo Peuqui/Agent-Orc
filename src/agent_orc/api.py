@@ -12,7 +12,7 @@ import socket
 import subprocess
 import threading
 import time
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from datetime import date, datetime
@@ -42,7 +42,8 @@ from fastapi.responses import (
 )
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
-from starlette.types import Scope
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from agent_orc import announce as announcing
 from agent_orc import files, keepwarm, peers, speech_service
@@ -178,6 +179,7 @@ from agent_orc.holds import (
     request_hold_end,
 )
 from agent_orc.hosts import (
+    CloseBrokenOffAnswers,
     HostLink,
     HostState,
     HostUnreachableError,
@@ -355,6 +357,34 @@ class PwaFiles(StaticFiles):
         if Path(full_path).suffix == ".html":
             response.headers["Cache-Control"] = "no-cache"
         return response
+
+
+class BuildIdHeader:
+    """Middleware that names the build in every response (see BUILD_ID_FILE). Not one of
+    `app.middleware("http")`: that sends the end of an answer even when it broke off below it,
+    which then arrives as a complete, shorter one."""
+
+    def __init__(self, app: ASGIApp, build_id_file: Path) -> None:
+        self.app = app
+        self.build_id_file = build_id_file
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_build_id(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                # Read every time: an update may replace the files while this server runs, and the
+                # header must name the build a reload would actually get. Gone for a moment while a
+                # version is being installed: there is none to tell.
+                with contextlib.suppress(FileNotFoundError):
+                    MutableHeaders(scope=message)[BUILD_ID_HEADER] = self.build_id_file.read_text(
+                        encoding="utf-8"
+                    )
+            await send(message)
+
+        await self.app(scope, receive, send_with_build_id)
 
 
 # Custom WebSocket close codes (4000-4999 are free for applications).
@@ -3438,23 +3468,13 @@ def create_app(
         trash.empty()
 
     if pwa is not None:
-
-        @app.middleware("http")
-        async def send_build_id(
-            request: Request, call_next: Callable[[Request], Awaitable[Response]]
-        ) -> Response:
-            response = await call_next(request)
-            # Read every time: an update may replace the files while this server runs, and the
-            # header must name the build a reload would actually get. Also over another machine's
-            # API: its page is this app's, so a reload gets this build, whatever that machine runs.
-            with contextlib.suppress(FileNotFoundError):
-                # Gone for a moment while a version is being installed: there is none to tell.
-                response.headers[BUILD_ID_HEADER] = pwa.build_id_file.read_text(encoding="utf-8")
-            return response
-
+        # Also over another machine's API: its page is this app's, so a reload gets this build,
+        # whatever that machine runs.
+        app.add_middleware(BuildIdHeader, build_id_file=pwa.build_id_file)
         # Mounted last, so the API routes above take precedence.
         app.mount("/", pwa, name="pwa")
 
+    app.add_middleware(CloseBrokenOffAnswers)
     return app
 
 

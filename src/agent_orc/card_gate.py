@@ -36,7 +36,12 @@ from agent_orc.events import SHUTDOWN_GRACE_SECONDS
 from agent_orc.gate_token import token_session
 from agent_orc.gpu_orc_client import GpuOrcError, Hold
 from agent_orc.gpuorc import held
-from agent_orc.hosts import chunks, request_headers, response_headers
+from agent_orc.hosts import (
+    CloseBrokenOffAnswers,
+    chunks,
+    request_headers,
+    response_headers,
+)
 
 METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"]
 # The headers that carry the session's mark; they must not reach llama-swap.
@@ -165,6 +170,7 @@ def create_gate_app(config: Config, turned_away: TurnedAway) -> FastAPI:
         openapi_url=None,
         lifespan=lifespan,
     )
+    app.add_middleware(CloseBrokenOffAnswers)
 
     async def turn_away(
         session: aiohttp.ClientSession,
