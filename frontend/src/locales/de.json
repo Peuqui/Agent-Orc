@@ -157,6 +157,8 @@
     "undeliveredDiscard": "Verwerfen",
     "back": "Zurück",
     "placeholder": "Nachricht …",
+    "answerPlaceholder": "Nein, mach stattdessen …",
+    "lockedPlaceholder": "Gesperrt: erst die Rückfragen beantworten",
     "send": "Senden",
     "disconnected": "Verbindung zum Terminal beendet.",
     "reconnect": "Neu verbinden",
@@ -193,6 +195,7 @@
     "lostUnnamed": "Keine Verbindung zum Server. Agent-Orc versucht es weiter …"
   },
   "errors": {
+    "AwaitingAnswerError": "Eine Rückfrage ist offen: Beantworte sie zuerst an der Karte.",
     "NetworkError": "Server nicht erreichbar.",
     "OutsideScopeError": "Dieser Ort liegt außerhalb des freigegebenen Bereichs.",
     "FolderBusyError": "In diesem Ordner läuft noch ein Agent. Beende ihn zuerst.",
@@ -575,6 +578,8 @@
     }
   },
   "approval": {
+    "fieldAnswers": "Auch Text aus dem Feld darunter geht als „Nein, mach stattdessen das“ an Claude.",
+    "fieldLocked": "Mehrere Rückfragen offen: an den Karten beantworten, das Feld darunter ist so lange gesperrt.",
     "chip": "{agent} wartet auf deine Freigabe. Tippen zum Aufklappen.",
     "chipShort": "fragt",
     "asks": "Möchte {tool} ausführen",

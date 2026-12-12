@@ -59,7 +59,11 @@ einen SSH-Tunnel ([Mehrere Rechner](#mehrere-rechner)).
   Bash(git push:*)“, angewandt wie im Terminal). Ablehnen geht wie im Terminal mit einem Hinweis,
   was Claude anders machen soll, oder ohne, dann hält Claude an wie bei Esc. Einen Plan zeigt die
   Karte ganz, mit „Freigeben“ je Freigabe-Modus des Agenten oder „Weiterplanen“ mit dem, was sich
-  ändern soll. Es gilt die Antwort, die zuerst kommt, auf der Karte oder im Terminal.
+  ändern soll. Es gilt die Antwort, die zuerst kommt, auf der Karte oder im Terminal. Solange die
+  Anfrage offen ist, ist eine an den Agenten gesendete Nachricht die Ablehnung mit diesem Hinweis,
+  und nichts wird ins Terminal getippt: Text samt Enter würden die Anfrage beantworten. Rundrufe,
+  geplante Prompts und in einen Echo Gesprochenes warten, bis sie beantwortet ist; Befehle und
+  eine Nachricht bei mehreren offenen Anfragen werden abgewiesen.
 - Backends: `agent-orc backend` startet Claude Code mit lokalen Modellen (z. B. vLLM oder
   llama-swap) oder bei anderen Anbietern (z. B. Qwen bei Alibabas DashScope). Der Startdialog
   bietet dann die Modelle und ihre Denkstufen an, mit einem Hinweis je Modell (etwa wie lange es

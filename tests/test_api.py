@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -4392,3 +4393,86 @@ def test_a_message_that_does_not_arrive_is_listed_until_it_is_dropped(
         # Another device may have dismissed it a moment earlier.
         assert client.delete(url).status_code == 204
         assert client.get("/api/sessions").json()[0]["undelivered"] == []
+
+
+PUSH_HOOK = {"tool_name": "Bash", "tool_input": {"command": "git push"}}
+
+
+def typed(client: TestClient, session_id: str, text: str) -> bool:
+    """Whether the text reached the terminal, given time to get there."""
+    time.sleep(0.3)
+    screen: str = client.get(f"/api/sessions/{session_id}/text").json()["text"]
+    return text in screen
+
+
+def test_a_message_while_a_request_waits_is_its_answer(client: TestClient, home: Path) -> None:
+    session_id = start_shell(client, home / "projects" / "a")
+    assert wait_for_text(client, session_id, "READY")
+    request = open_request(session_id, PUSH_HOOK)
+    assert client.get("/api/sessions").json()[0]["awaiting_answers"] == 1
+    url = f"/api/sessions/{session_id}/message"
+    assert client.post(url, json={"text": "lieber nicht"}).status_code == 204
+    told = parse_config(default_config_text()).approvals.instead_prompt
+    assert wait_for_decision(request.id) == Decision(
+        allow=False, message=told.format(message="lieber nicht")
+    )
+    assert not typed(client, session_id, "lieber nicht")
+    # Answered: the next message is typed again.
+    close_request(request.id)
+    assert client.post(url, json={"text": "danke"}).status_code == 204
+    assert wait_for_text(client, session_id, "danke")
+
+
+def test_commands_and_several_requests_are_refused(client: TestClient, home: Path) -> None:
+    session_id = start_shell(client, home / "projects" / "a")
+    assert wait_for_text(client, session_id, "READY")
+    url = f"/api/sessions/{session_id}/message"
+    first = open_request(session_id, PUSH_HOOK)
+    refused = client.post(url, json={"text": "/compact"})
+    assert (refused.status_code, refused.json()["error"]) == (409, "AwaitingAnswerError")
+    second = open_request(session_id, {"tool_name": "Bash", "tool_input": {"command": "ls"}})
+    assert client.post(url, json={"text": "weder noch"}).status_code == 409
+    # Nothing else types into the dialog either.
+    handover = client.post(f"/api/sessions/{session_id}/handover")
+    assert handover.json()["error"] == "AwaitingAnswerError"
+    assert not typed(client, session_id, "weder noch")
+    assert not typed(client, session_id, "/compact")
+    close_request(first.id)
+    close_request(second.id)
+
+
+def test_a_message_is_typed_once_the_agent_works_on_after_a_yes_in_the_terminal(
+    config: Config, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shell = config.agents["shell"]
+    config.agents["shell"] = shell.model_copy(update={"working_line": re.compile("^✻ ")})
+    monkeypatch.setattr("agent_orc.api.shows_work", lambda *_: True)
+    with TestClient(create_app(config, new_credentials(PASSWORD), static_dir=None)) as client:
+        client.post("/api/login", json={"password": PASSWORD})
+        session_id = start_shell(client, home / "projects" / "a")
+        assert wait_for_text(client, session_id, "READY")
+        request = open_request(session_id, PUSH_HOOK)
+        assert client.get("/api/sessions").json()[0]["awaiting_answers"] == 0
+        url = f"/api/sessions/{session_id}/message"
+        assert client.post(url, json={"text": "und danach?"}).status_code == 204
+        assert wait_for_text(client, session_id, "und danach?")
+        close_request(request.id)
+
+
+def test_a_broadcast_and_a_due_prompt_wait_for_the_answer(
+    config: Config, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("agent_orc.api.AGENT_CHECK_SECONDS", 0.1)
+    with TestClient(create_app(config, new_credentials(PASSWORD), static_dir=None)) as client:
+        client.post("/api/login", json={"password": PASSWORD})
+        session_id = start_shell(client, home / "projects" / "a")
+        assert wait_for_text(client, session_id, "READY")
+        request = open_request(session_id, PUSH_HOOK)
+        sent = client.post("/api/broadcast", json={"sessions": [session_id], "text": "alle hoch"})
+        assert sent.status_code == 204
+        time.sleep(0.5)
+        listed = client.get("/api/sessions").json()[0]["scheduled"]
+        assert [p["text"] for p in listed] == ["alle hoch"]
+        assert not typed(client, session_id, "alle hoch")
+        close_request(request.id)
+        assert wait_for_text(client, session_id, "alle hoch")

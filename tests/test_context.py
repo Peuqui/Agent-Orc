@@ -118,14 +118,32 @@ def test_rate_limits_take_each_window_from_every_report() -> None:
     later = NOW + 3600
     week = NOW + 86400
     # A working session: both windows, the current figures.
-    touch(store_status("a-1", {**claude_status(1, None), "rate_limits": {
-        "five_hour": {"used_percentage": 13, "resets_at": later},
-        "seven_day": {"used_percentage": 89, "resets_at": week},
-    }}), SESSION_START)
+    touch(
+        store_status(
+            "a-1",
+            {
+                **claude_status(1, None),
+                "rate_limits": {
+                    "five_hour": {"used_percentage": 13, "resets_at": later},
+                    "seven_day": {"used_percentage": 89, "resets_at": week},
+                },
+            },
+        ),
+        SESSION_START,
+    )
     # A resting session refreshed its status line last: no five-hour window, an older week figure.
-    touch(store_status("b-2", {**claude_status(1, None), "rate_limits": {
-        "seven_day": {"used_percentage": 86, "resets_at": week},
-    }}), SESSION_START + 1)
+    touch(
+        store_status(
+            "b-2",
+            {
+                **claude_status(1, None),
+                "rate_limits": {
+                    "seven_day": {"used_percentage": 86, "resets_at": week},
+                },
+            },
+        ),
+        SESSION_START + 1,
+    )
     # Reported later, but without limits (older Claude versions omit them): ignored.
     touch(store_status("c-3", claude_status(1, None)), SESSION_START + 2)
     limits = claude_rate_limits(NOW)
@@ -139,12 +157,30 @@ def test_rate_limits_take_each_window_from_every_report() -> None:
 
 def test_rate_limits_drop_windows_that_have_ended() -> None:
     later = NOW + 3600
-    touch(store_status("a-1", {**claude_status(1, None), "rate_limits": {
-        "five_hour": {"used_percentage": 80, "resets_at": NOW - 60},
-    }}), SESSION_START + 1)
-    touch(store_status("b-2", {**claude_status(1, None), "rate_limits": {
-        "five_hour": {"used_percentage": 3, "resets_at": later},
-    }}), SESSION_START)
+    touch(
+        store_status(
+            "a-1",
+            {
+                **claude_status(1, None),
+                "rate_limits": {
+                    "five_hour": {"used_percentage": 80, "resets_at": NOW - 60},
+                },
+            },
+        ),
+        SESSION_START + 1,
+    )
+    touch(
+        store_status(
+            "b-2",
+            {
+                **claude_status(1, None),
+                "rate_limits": {
+                    "five_hour": {"used_percentage": 3, "resets_at": later},
+                },
+            },
+        ),
+        SESSION_START,
+    )
     assert claude_rate_limits(NOW) == {"five_hour": {"used_percentage": 3, "resets_at": later}}
     store_status("b-2", claude_status(1, None))
     assert claude_rate_limits(NOW) is None

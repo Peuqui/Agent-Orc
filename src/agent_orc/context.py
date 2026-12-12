@@ -164,6 +164,15 @@ def shows_no_work(
     return lines
 
 
+def shows_work(
+    screen: Callable[[], str], working: re.Pattern[str], scrolled: re.Pattern[str] | None
+) -> bool:
+    """Whether the agent's spinner stands above its input field: never while a dialog waits for an
+    answer, which takes the place of both."""
+    lines = _lines_to_judge(screen, scrolled)
+    return lines is not None and any(working.search(line) for line in lines)
+
+
 def shows_work_again(
     session: AgentSession,
     screen: Callable[[], str],
@@ -179,8 +188,7 @@ def shows_work_again(
         return False
     if now - activity_file(session.id).stat().st_mtime < WORKING_LINE_DELAY_SECONDS:
         return False
-    lines = _lines_to_judge(screen, scrolled)
-    return lines is not None and any(working.search(line) for line in lines)
+    return shows_work(screen, working, scrolled)
 
 
 def shows_subagents(screen: Callable[[], str], listed: re.Pattern[str]) -> bool | None:

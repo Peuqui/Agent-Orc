@@ -157,6 +157,8 @@
     "undeliveredDiscard": "Discard",
     "back": "Back",
     "placeholder": "Message …",
+    "answerPlaceholder": "No, do this instead …",
+    "lockedPlaceholder": "Locked: answer the requests first",
     "send": "Send",
     "disconnected": "Terminal connection closed.",
     "reconnect": "Reconnect",
@@ -193,6 +195,7 @@
     "lostUnnamed": "No connection to the server. Agent-Orc keeps trying …"
   },
   "errors": {
+    "AwaitingAnswerError": "A permission request is open: answer it on the card first.",
     "NetworkError": "Server not reachable.",
     "OutsideScopeError": "This location is outside the allowed area.",
     "FolderBusyError": "An agent is still running in this folder. Stop it first.",
@@ -575,6 +578,8 @@
     }
   },
   "approval": {
+    "fieldAnswers": "Text from the field below goes to Claude as “no, do this instead” too.",
+    "fieldLocked": "Several requests are open: answer them on the cards; the field below is locked meanwhile.",
     "chip": "{agent} waits for your approval. Tap to expand.",
     "chipShort": "asks",
     "asks": "Wants to run {tool}",

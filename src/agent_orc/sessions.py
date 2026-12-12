@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from agent_orc.approvals import open_requests
 from agent_orc.auth import Clock
 from agent_orc.config import (
     CONVERSATION_PLACEHOLDER,
@@ -513,6 +514,11 @@ class SessionManager:
         profile = self._agents.get(session.profile)
         if profile is None or profile.exit_command is None or not session.running:
             return
+        if any(request.session == session.id for request in open_requests()):
+            # The Enter after the command would answer an open dialog with yes (a stop ran the
+            # command it asked about): Esc says no first.
+            self.press_escape(session.id)
+            time.sleep(self._terminal.submit_delay_ms / MILLISECONDS_PER_SECOND)
         self.type_line(session.id, profile.exit_command)
         deadline = time.monotonic() + self._terminal.exit_wait_seconds
         while time.monotonic() < deadline:

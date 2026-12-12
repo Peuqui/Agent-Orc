@@ -152,5 +152,9 @@ async function answer(approval: Approval, decision: ApprovalAnswer): Promise<voi
         </button>
       </form>
     </div>
+    <!-- At the input (not away from the agent): what the message field below does meanwhile. -->
+    <p v-if="!named && session.awaiting_answers" class="controls-zoom px-3 pb-2 text-xs text-highlight-200">
+      {{ $t(session.awaiting_answers === 1 ? 'approval.fieldAnswers' : 'approval.fieldLocked') }}
+    </p>
   </div>
 </template>

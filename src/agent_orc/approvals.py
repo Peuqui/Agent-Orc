@@ -4,10 +4,14 @@ Claude Code runs the PermissionRequest hook (`agent-orc agent-permission`) whene
 user, and shows its own prompt in the terminal at the same time: whichever answers first
 decides. The hook leaves the request as a file and waits for a decision file next to it.
 
-When the user answers in the terminal instead, Claude lets the hook wait on (seen with Claude
-Code 2.1.289). So the agent's next hooks close it: the tool ran, failed or was denied (matched
-by tool and input, as the permission hook gets no tool use id), or the agent's turn ended,
-after which nothing can wait any more. A request whose hook is gone (killed) is ignored.
+A no or Esc given in the terminal ends the hook. After a yes given there, Claude lets the hook
+wait on while the tool runs (seen with Claude Code 2.1.346). So the agent's next hooks close it:
+the tool ran, failed or was denied (matched by tool and input, as the permission hook gets no
+tool use id), or the agent's turn ended, after which nothing can wait any more. A request whose
+hook is gone (killed) is ignored.
+
+While a request holds up the terminal, the server types nothing into it: the text and its Enter
+would answer the dialog. A message sent then is the answer itself (api.py).
 
 The answers are those of the terminal: yes (maybe with "don't ask again"), or no with what Claude
 should do instead, or no without a word, which stops Claude as Esc does. Claude's plan approval

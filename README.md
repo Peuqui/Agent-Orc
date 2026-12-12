@@ -52,7 +52,11 @@ that run Agent-Orc can be shown in the same app, through an SSH tunnel ([Several
   terminal). Denying works as in the terminal: with a hint what Claude should do instead, or
   without one, which stops Claude as Esc does. A plan is shown in full, with “Approve” per
   permission mode of the agent, or “Keep planning” with what should change. The first answer
-  counts, on the card or in the terminal. Away from the agent, the request shows in a banner at
+  counts, on the card or in the terminal. While the request waits, a message sent to the agent is
+  the denial with that hint, and nothing is typed into the terminal: the text and its Enter would
+  answer the request. Broadcasts, scheduled prompts and what was said to an Echo are kept until it
+  is answered; commands, and a message while several requests wait, are refused. Away from the
+  agent, the request shows in a banner at
   the top of every page; × (or a press beside the banner, or Escape) folds it into a red pill in
   the header that a tap opens again. Folding sends nothing, the agent keeps waiting; its next
   request shows open again.

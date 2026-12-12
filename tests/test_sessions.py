@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from agent_orc.approvals import open_request
 from agent_orc.config import AgentProfile, ConversationsConfig, TerminalConfig
 from agent_orc.history import claude_project_dir
 from agent_orc.sessions import (
@@ -602,3 +603,20 @@ def test_the_pane_state_names_what_tmux_knows_of_the_terminal(
     session = manager.start("reader", workdir, resume=False)
     state = manager.pane_state(session.id)
     assert state.startswith("alternate=") and "clients=" in state and "size=" in state
+
+
+@pytest.mark.parametrize("asking", [True, False])
+def test_stop_says_no_to_an_open_request_before_the_exit_command(
+    socket_name: str, workdir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, asking: bool
+) -> None:
+    manager = exiting_manager(socket_name, tmp_path / "tidied-up", 1, tmp_path)
+    session = manager.start("deaf", workdir, resume=False)
+    if asking:
+        open_request(session.id, {"tool_name": "Bash", "tool_input": {"command": "ls"}})
+    keys: list[str] = []
+    monkeypatch.setattr(manager, "press_escape", lambda _: keys.append("Esc"))
+    monkeypatch.setattr(manager, "type_line", lambda _, line: keys.append(line))
+
+    manager.stop(session.id)
+
+    assert keys == (["Esc", "quit"] if asking else ["quit"])

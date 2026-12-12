@@ -40,6 +40,8 @@ const subagentsWorking = computed(() => sessions.value.find((session) => session
 // Sent while the agent works: Claude queues it until the running step ends, which may take minutes;
 // said here, as the field is empty at once and the message would seem lost (sent twice, 26.11.).
 const queued = computed(() => sessions.value.find((session) => session.id === props.sessionId)?.queued ?? [])
+// Open permission requests (see AgentSession.awaiting_answers); the card right above says so.
+const awaiting = computed(() => sessions.value.find((session) => session.id === props.sessionId)?.awaiting_answers ?? 0)
 // Typed and not found in the agent's conversation in time: never typed again by the server, so the
 // user decides (a text delivered twice would be worse than one that must be sent again).
 // Gone at the first tap: every further one would put the text into the field once more.
@@ -227,7 +229,12 @@ function removeAttachment(index: number): void {
   attachments.value.splice(index, 1)
 }
 
-const sendable = computed(() => text.value !== '' || attachments.value.length > 0)
+const placeholder = computed(() => {
+  if (dictation.state === 'transcribing' || transcribingElsewhere.value) return 'dictation.transcribing'
+  if (awaiting.value === 0) return 'terminal.placeholder'
+  return awaiting.value === 1 ? 'terminal.answerPlaceholder' : 'terminal.lockedPlaceholder'
+})
+const sendable = computed(() => awaiting.value < 2 && (text.value !== '' || attachments.value.length > 0))
 
 async function submit(): Promise<void> {
   if (!sendable.value) return
@@ -358,8 +365,9 @@ function onKeydown(event: KeyboardEvent): void {
       v-model="text"
       :[MESSAGE_FIELD_ATTRIBUTE]="''"
       class="input min-h-10 flex-1 resize-none py-2 field-sizing-content"
+      :class="{ 'border-highlight-500': awaiting }"
       :style="{ maxHeight: `calc(${FIELD_MAX_HEIGHT_PERCENT}cqh / ${zoomFactor})` }"
-      :placeholder="dictation.state === 'transcribing' || transcribingElsewhere ? $t('dictation.transcribing') : $t('terminal.placeholder')"
+      :placeholder="$t(placeholder)"
       enterkeyhint="send"
       @keydown="onKeydown"
     />

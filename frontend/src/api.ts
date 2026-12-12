@@ -278,6 +278,9 @@ export interface AgentSession {
   queued: Interjection[]
   /** Typed and not found in the agent's conversation in time; the server never types it again. */
   undelivered: Undelivered[]
+  // Permission requests the terminal waits for: with one, a sent message is its answer (no, and
+  // what to do instead); with more, the message field is locked.
+  awaiting_answers: number
   /** The folder's name, with the suffix of a further agent. */
   name: string
   /** The levels its slider offers: the profile's, or those of the chosen model. */

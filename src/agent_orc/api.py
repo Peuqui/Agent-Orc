@@ -47,7 +47,14 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from agent_orc import announce as announcing
 from agent_orc import files, keepwarm, peers, speech_service
-from agent_orc.answers import Interjection, Turn, read_image, read_turns, waiting_messages
+from agent_orc.answers import (
+    UNRECORDED_PREFIXES,
+    Interjection,
+    Turn,
+    read_image,
+    read_turns,
+    waiting_messages,
+)
 from agent_orc.approvals import (
     PLAN_MODE,
     ApprovalNotFoundError,
@@ -107,6 +114,7 @@ from agent_orc.context import (
     session_transcript,
     shows_no_work,
     shows_subagents,
+    shows_work,
     shows_work_again,
     store_activity,
     subagents_after_look,
@@ -438,6 +446,10 @@ class AgentBusyError(RuntimeError):
     """The agent is working on an answer; typing into it now would mix with its work."""
 
 
+class AwaitingAnswerError(RuntimeError):
+    """The agent waits for the answer to a permission request: what is typed would answer it."""
+
+
 class ContextCommandNotConfiguredError(ValueError):
     """The agent's profile has no such command for its context (clear, compact)."""
 
@@ -474,6 +486,7 @@ ERROR_STATUS: dict[type[Exception], int] = {
     files.FileConflictError: status.HTTP_409_CONFLICT,
     FolderBusyError: status.HTTP_409_CONFLICT,
     AgentBusyError: status.HTTP_409_CONFLICT,
+    AwaitingAnswerError: status.HTTP_409_CONFLICT,
     ContextCommandNotConfiguredError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     ProfileCommandError: status.HTTP_503_SERVICE_UNAVAILABLE,
     UnknownModelError: status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -901,9 +914,49 @@ def create_app(
         return None if session is None else session_transcript(session)
 
     delivery = DeliveryWatch(config.terminal, config.agents, sessions, transcript_of, clock)
-    # Every line the server types into an agent goes through here, so none escapes the check
-    # whether it arrived.
-    type_line = delivery.type_line
+
+    def blocking_requests(
+        session: AgentSession, requests: list[ApprovalRequest]
+    ) -> list[ApprovalRequest]:
+        """The agent's permission requests that hold up its terminal: a line typed there answers
+        the dialog (a "1" says yes). None while the agent shows its spinner: after a yes given in
+        the terminal the hook waits on while the approved tool runs."""
+        own = [r for r in requests if r.session == session.id]
+        profile = config.agents.get(session.profile)
+        if not own or profile is None or profile.working_line is None:
+            return own
+        screen = functools.partial(sessions.text, session.id, SCREEN_ONLY)
+        return [] if shows_work(screen, profile.working_line, profile.scrolled_line) else own
+
+    def awaits_answer(session_id: str) -> bool:
+        requests = [r for r in open_requests() if r.session == session_id]
+        session = sessions.by_id(session_id) if requests else None
+        return session is not None and bool(blocking_requests(session, requests))
+
+    def must_wait(session: AgentSession) -> bool:
+        """Whether a text for later has to wait: the agent works, or waits for an answer (it may
+        rest while a subagent's request is open)."""
+        return session_busy(session) or awaits_answer(session.id)
+
+    def type_line(session_id: str, line: str) -> None:
+        """Every line the server types into an agent goes through here: never into a permission
+        dialog, and none escapes the check whether it arrived."""
+        if awaits_answer(session_id):
+            raise AwaitingAnswerError(session_id)
+        delivery.type_line(session_id, line)
+
+    def type_or_queue(session_id: str, line: str) -> None:
+        """For a text that is no answer to a request (a broadcast, the Echo): typed at once, or
+        kept as a scheduled prompt, which the agent's card shows, while the agent waits for one."""
+        if awaits_answer(session_id):
+            add_scheduled(session_id, line, clock(), Reason.USER)
+        else:
+            type_line(session_id, line)
+
+    def instead_message(words: str) -> str:
+        """A no to a permission request with what Claude should do instead."""
+        return config.approvals.instead_prompt.format(message=words)
+
     # The folder set in the app wins over the config's (which is where a new installation starts).
     scope = AccessScope(
         read_base_dir() or config.files.base_dir,
@@ -1110,7 +1163,7 @@ def create_app(
             session = sessions.by_id(session_id)
             if session is None:
                 pending_effort.pop(session_id, None)
-            elif not session.running or not session_busy(session):
+            elif not session.running or not must_wait(session):
                 apply_effort(session, reasoning)
 
     # Where each agent's handover stands (see handover.py), so it comes once per filling; the
@@ -1273,8 +1326,8 @@ def create_app(
         and its Enter would answer it), nor a compaction. Claude's questions to the user and its
         plan approval come as permission requests too (AskUserQuestion, ExitPlanMode; seen with
         Claude Code 2.1.308)."""
-        waiting = any(r.session == session.id for r in open_requests())
-        return session.running and not waiting and not session_compacting(session)
+        running = session.running and not session_compacting(session)
+        return running and not awaits_answer(session.id)
 
     def check_handovers() -> None:
         auto = read_handover_switches().auto
@@ -1373,7 +1426,7 @@ def create_app(
                 cards_asked.pop(session_id, None)
                 continue
             # Typing into a working session would queue the text behind its failing request.
-            if session_busy(session):
+            if must_wait(session):
                 continue
             now = clock()
             if now - cards_asked.get(session_id, 0.0) < config.card_gate.check_seconds:
@@ -1427,7 +1480,11 @@ def create_app(
                     keep_warm_progress[session.id] = progress
             # Our own prompt still being answered, the agent working, or a handover just asked
             # for (it warms the cache itself): wait.
-            if busy or (progress is not None and not progress.answered):
+            if (
+                busy
+                or awaits_answer(session.id)
+                or (progress is not None and not progress.answered)
+            ):
                 continue
             if handover_progress.get(session.id) == HANDOVER_ASKED:
                 continue
@@ -1460,7 +1517,7 @@ def create_app(
             if prompt.at > now:
                 break
             session = sessions.by_id(prompt.session)
-            if session is not None and session.running and session_busy(session):
+            if session is not None and session.running and must_wait(session):
                 continue
             remove_scheduled(prompt.id)
             if session is None:
@@ -1731,7 +1788,14 @@ def create_app(
     )
     # Needs the block that holds the text as well.
     hold_end_notice = (
-        HoldEndNotice(config, config.hold_end_notice, fetch_json, sessions.list, type_line)
+        HoldEndNotice(
+            config,
+            config.hold_end_notice,
+            fetch_json,
+            # An agent that waits for an answer is told at a later beat.
+            lambda: [s for s in sessions.list() if not awaits_answer(s.id)],
+            type_line,
+        )
         if has_gpu_orc and config.hold_end_notice
         else None
     )
@@ -2334,6 +2398,9 @@ def create_app(
             "approvals": [
                 approval_entry(r, session.profile) for r in requests if r.session == session.id
             ],
+            # Requests the terminal waits for: with one, a sent message is its answer (no, and
+            # what to do instead); with more, the message field is locked.
+            "awaiting_answers": len(blocking_requests(session, requests)),
             # The slider's levels: the profile's, or those of the chosen model; when these could
             # not be told, why (the card says so instead of the slider).
             "effort_levels": levels,
@@ -2447,7 +2514,7 @@ def create_app(
             raise InvalidPermissionModeError(body.mode)
         message = body.message
         if message is not None:
-            message = config.approvals.instead_prompt.format(message=message)
+            message = instead_message(message)
         decide(request, body.allow, body.suggestion, body.mode, message)
 
     def restart_agent(session_id: str, body: RestartRequest | None) -> AgentSession:
@@ -2515,7 +2582,7 @@ def create_app(
             session = sessions.by_id(session_id)
             if session is None:
                 pending_model.pop(session_id, None)
-            elif not session.running or not session_busy(session):
+            elif not session.running or not must_wait(session):
                 apply_model(session, change.model, change.effort)
 
     @app.post("/api/sessions/{session_id}/model", dependencies=authenticated)
@@ -2540,7 +2607,7 @@ def create_app(
             validate_effort(session.profile, Reasoning(body.effort, False), body.model)
         live = config.agents[session.profile].model_live
         # Typing into a busy agent would mix with its work.
-        if live is not None and session.running and session_busy(session):
+        if live is not None and session.running and must_wait(session):
             pending_model[session_id] = ModelChange(body.model, body.effort)
             return {"applied": False}
         apply_model(session, body.model, body.effort)
@@ -2610,6 +2677,8 @@ def create_app(
         command = context_commands(config.agents[session.profile])[action]
         if command is None:
             raise ContextCommandNotConfiguredError(action)
+        if awaits_answer(session_id):
+            raise AwaitingAnswerError(session_id)
         if not session.running or session_busy(session):
             raise AgentBusyError(session_id)
         type_line(session_id, command)
@@ -2624,6 +2693,8 @@ def create_app(
         session = sessions.by_id(session_id)
         if session is None or not session.running:
             raise SessionNotFoundError(session_id)
+        if awaits_answer(session_id):
+            raise AwaitingAnswerError(session_id)
         if not can_take_handover(session):
             raise AgentBusyError(session_id)
         ask_for_handover(session)
@@ -2729,7 +2800,7 @@ def create_app(
         # Typing into a busy agent would mix with its work: an agent that switches in place
         # always waits for the end of its answer.
         immediately = body.immediately and live_effort(session.profile) is None
-        if immediately or not session.running or not session_busy(session):
+        if immediately or not session.running or not must_wait(session):
             apply_effort(session, reasoning)
             return {"applied": True}
         pending_effort[session_id] = reasoning
@@ -3027,12 +3098,12 @@ def create_app(
         request = decision.text
         if decision.action is Action.SEND and decision.agent is not None:
             working = sessions.by_id(decision.agent.id)
-            if working is not None and session_busy(working):
+            if working is not None and must_wait(working):
                 lines[Action.SEND] = config.voice.sent_busy_line
             # The agent sees that this was spoken (see VoiceConfig.typed_prefix). The reply hook
             # and the answers (spokenAs) recognize the request by exactly what was typed.
             request = config.voice.typed_prefix.format(room=room) + decision.text
-            type_line(decision.agent.id, request)
+            type_or_queue(decision.agent.id, request)
             expect_reply(config.voice, decision.agent.id, room, request, route, now)
         agent = decision.agent
         asked_id = voice_asked.pop(room, None)
@@ -3132,10 +3203,19 @@ def create_app(
     )
     def send_message(session_id: str, body: MessageRequest) -> None:
         """Type the message into the agent and submit it. The server types it, so the Enter
-        follows the last piece of text after the pause, however long the text is."""
-        if sessions.by_id(session_id) is None:
+        follows the last piece of text after the pause, however long the text is. While the agent
+        waits for an answer to a permission request, the message is that answer: no, and what to
+        do instead. A command, or more than one request, is refused."""
+        session = sessions.by_id(session_id)
+        if session is None:
             raise SessionNotFoundError(session_id)
-        type_line(session_id, body.text)
+        requests = blocking_requests(session, open_requests())
+        if not requests:
+            type_line(session_id, body.text)
+        elif len(requests) > 1 or body.text.startswith(UNRECORDED_PREFIXES):
+            raise AwaitingAnswerError(session_id)
+        else:
+            decide(requests[0], False, message=instead_message(body.text))
 
     @app.delete(
         "/api/sessions/{session_id}/undelivered/{entry_id}",
@@ -3171,7 +3251,7 @@ def create_app(
     def broadcast(body: BroadcastRequest) -> None:
         """Type the same prompt into several agents, as the user would into each."""
         for session_id, text in broadcast_texts(body).items():
-            type_line(session_id, text)
+            type_or_queue(session_id, text)
 
     @app.post("/api/broadcast/drafts", dependencies=authenticated)
     def broadcast_drafts(body: BroadcastRequest) -> dict[str, str]:
