@@ -296,8 +296,9 @@ function onFrameLoad(id: string): void {
   // screens (the on-screen keyboard would rise).
   frameWindow?.addEventListener('click', (event) => {
     if (TOUCH_FIRST.matches || workspace.value.active !== id) return
-    const target = event.target instanceof Element ? event.target : null
-    if (target?.closest('input, textarea, select, [contenteditable]')) return
+    // An element of the column is none of this page's `Element`: ask with the column's own.
+    const { Element } = frameWindow as Window & typeof globalThis
+    if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return
     if (frameWindow.getSelection()?.isCollapsed === false) return
     if (frameWindow.document.querySelector('[data-modal]')) return
     // A plain terminal keeps the focus where it was clicked.

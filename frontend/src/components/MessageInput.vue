@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { api } from '../api'
 import { MESSAGE_FIELD_ATTRIBUTE } from '../columns'
 import { useDictation } from '../composables/useDictation'
+import { useHiddenAtOnce } from '../composables/useHiddenAtOnce'
 import { appendDictated, draftOf, reloadDraft } from '../composables/useDrafts'
 import { watchTranscriptions } from '../dictationHost'
 import { useSessions } from '../composables/useSessions'
@@ -41,7 +42,10 @@ const subagentsWorking = computed(() => sessions.value.find((session) => session
 const queued = computed(() => sessions.value.find((session) => session.id === props.sessionId)?.queued ?? [])
 // Typed and not found in the agent's conversation in time: never typed again by the server, so the
 // user decides (a text delivered twice would be worse than one that must be sent again).
-const undelivered = computed(() => sessions.value.find((session) => session.id === props.sessionId)?.undelivered ?? [])
+// Gone at the first tap: every further one would put the text into the field once more.
+const { shown: undelivered, deal: dealWithUndelivered } = useHiddenAtOnce(
+  () => sessions.value.find((session) => session.id === props.sessionId)?.undelivered ?? [],
+)
 const text = draftOf(props.sessionId)
 const field = ref<HTMLTextAreaElement>()
 
@@ -244,12 +248,7 @@ async function submit(): Promise<void> {
 async function dropUndelivered(id: string, intoField: boolean): Promise<void> {
   const lost = undelivered.value.find((entry) => entry.id === id)
   if (!lost) return
-  try {
-    await api.dropUndelivered(props.sessionId, id)
-  } catch (error) {
-    toast.error(error)
-    return
-  }
+  if (!(await dealWithUndelivered(id, () => api.dropUndelivered(props.sessionId, id)))) return
   // Before what is in the field, as when sending fails.
   if (intoField) text.value = [lost.text, text.value].filter((part) => part !== '').join(' ')
 }

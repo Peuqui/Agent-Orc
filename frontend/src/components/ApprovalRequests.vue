@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive } from 'vue'
+import { reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { type AgentSession, type Approval, type ApprovalAnswer } from '../api'
 import { renderMarkdown } from '../markdown'
@@ -8,7 +8,7 @@ import { APPROVAL_ATTRIBUTE, APPROVAL_FIRST_ATTRIBUTE } from '../columns'
 import AppIcon from './AppIcon.vue'
 import { sessionName, useSessions } from '../composables/useSessions'
 import { useApi, useMachineName } from '../composables/useHostContext'
-import { useToast } from '../composables/useToast'
+import { useHiddenAtOnce } from '../composables/useHiddenAtOnce'
 
 // named: shows whose request it is, with a button that goes to that agent (`open`) to see what it
 // is about before deciding, for places away from it, and × to fold it to a pill (`fold`, the
@@ -18,7 +18,6 @@ const props = defineProps<{ session: AgentSession; named?: boolean; hostName?: s
 const emit = defineEmits<{ open: []; leave: []; fold: [] }>()
 
 const { refresh } = useSessions()
-const toast = useToast()
 const api = useApi()
 // The machine the agent runs on (the surroundings name it), which its local settings belong to.
 const machine = useMachineName()
@@ -58,19 +57,10 @@ function denyLabel(approval: Approval): string {
   return approval.plan === null ? t('approval.sendInstead') : t('approval.keepPlanning')
 }
 
-// Answered here: hidden at once, before the agents list says so (a phone's next look takes a moment,
-// and a request still shown was tapped again, in vain). Back if the answer did not go through.
-const answered = reactive(new Set<string>())
-const shown = computed(() => props.session.approvals.filter((approval) => !answered.has(approval.id)))
+const { shown, deal } = useHiddenAtOnce(() => props.session.approvals)
 
 async function answer(approval: Approval, decision: ApprovalAnswer): Promise<void> {
-  answered.add(approval.id)
-  try {
-    await api.answerApproval(props.session.id, approval.id, decision)
-  } catch (error) {
-    answered.delete(approval.id)
-    toast.error(error)
-  }
+  await deal(approval.id, () => api.answerApproval(props.session.id, approval.id, decision))
   await refresh()
 }
 </script>
