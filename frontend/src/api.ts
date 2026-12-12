@@ -143,6 +143,8 @@ export interface Interjection {
   images: number
   /** The agent has not taken it yet. */
   pending: boolean
+  /** The answer to a permission request (no, and what to do instead). */
+  answer: boolean
 }
 
 /** A text typed into the agent that did not show up in its conversation in time. */
@@ -288,6 +290,9 @@ export interface AgentSession {
   // Permission requests the terminal waits for: with one, a sent message is its answer (no, and
   // what to do instead); with more, the message field is locked.
   awaiting_answers: number
+  // Set while a request Claude put back into the terminal's input field waits to be taken into
+  // the message field (claimTakenBack).
+  taken_back: string | null
   // Seconds since 1970, when the agent last stopped before its answer began: the conversation
   // holds no trace of that.
   stopped_early: number | null
@@ -828,6 +833,9 @@ function createApi(host?: string | null) {
     /** The user took note of a text that did not arrive (idempotent: another device may have done so). */
     dropUndelivered: (sessionId: string, id: string) =>
       request<void>('DELETE', `sessions/${encodeURIComponent(sessionId)}/undelivered/${encodeURIComponent(id)}`),
+    /** The text of a request moved out of the terminal's input field, given to one page only. */
+    claimTakenBack: (sessionId: string) =>
+      request<{ text: string | null }>('POST', `sessions/${encodeURIComponent(sessionId)}/taken-back`),
     /** Types the message into the agent and submits it (the server types, then presses Enter). */
     sendMessage: (sessionId: string, text: string) =>
       request<void>('POST', `sessions/${encodeURIComponent(sessionId)}/message`, { body: { text } }).then(messageSent),

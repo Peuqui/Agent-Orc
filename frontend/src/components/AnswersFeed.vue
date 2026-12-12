@@ -344,7 +344,7 @@ function jogToTop(): void {
             <FoldedText v-if="uploadMentions(item.text).text" :text="uploadMentions(item.text).text" :lines="USER_LINES" />
             <AnswerImages :urls="pictureUrls(item.id, item.text, item.images)" />
             <p class="mt-1 text-xs text-muted">
-              {{ $t('answers.interjection') }} · {{ formatMoment(new Date(item.time), locale) }}
+              {{ $t(item.answer ? 'answers.permissionAnswer' : 'answers.interjection') }} · {{ formatMoment(new Date(item.time), locale) }}
               <span v-if="item.pending"> · {{ $t('answers.pending') }}</span>
             </p>
           </div>

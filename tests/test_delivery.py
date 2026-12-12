@@ -172,9 +172,22 @@ def test_an_agent_that_keeps_no_conversation_is_not_watched(
 def test_a_line_to_an_agent_with_conversations_is_watched(rig: Rig, threads: type[Threads]) -> None:
     session_id = rig.start("keeper")
     rig.watch.type_line(session_id, "Hallo")
-    assert [args[:2] for args in threads.started] == [(session_id, "Hallo")]
+    assert [(args[0], args[1].text) for args in threads.started] == [(session_id, "Hallo")]
 
 
 def test_a_session_gone_before_the_report_leaves_no_notice(rig: Rig) -> None:
     rig.watch._report_lost("no-such-session", "Hallo", time.time(), "")
     assert rig.watch.undelivered("no-such-session") == []
+
+
+def test_a_text_given_back_is_not_reported_as_lost(
+    socket_name: str, tmp_path: Path, threads: type[Threads]
+) -> None:
+    rig = Rig(socket_name, tmp_path)
+    session_id = rig.start("keeper")
+    rig.watch.type_line(session_id, "eine Frage")
+    assert rig.watch.last_typed(session_id) == "eine Frage"
+    rig.watch.withdraw(session_id, "eine Frage")
+    assert rig.watch.last_typed(session_id) is None
+    rig.watch._watch(*threads.started[0])
+    assert rig.watch.undelivered(session_id) == []

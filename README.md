@@ -186,7 +186,9 @@ that run Agent-Orc can be shown in the same app, through an SSH tunnel ([Several
   links. Esc pressed in the message field goes to the agent as well (it interrupts it), unless it
   closes a menu of the field; a second Esc within a second is left out, so Claude Code's Rewind
   list does not open by accident. The answers view shows "The agent is still working" as long as
-  it does, and then where you stopped it. The key ✕Sub stops the agent's subagents and workflows running
+  it does, then where you stopped it, and what you answered to a permission request. Stopped before
+  the answer began, Claude Code puts your message back into the terminal's input field; Agent-Orc
+  moves it into its own message field, so the next message is not appended to it. The key ✕Sub stops the agent's subagents and workflows running
   in the background, which Esc does not.
 - With a mouse, Shift and drag marks text in the terminal itself (a plain drag scrolls, tmux takes
   it); letting go copies it, and Ctrl+C with text marked copies it too instead of interrupting the

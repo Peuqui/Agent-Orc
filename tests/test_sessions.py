@@ -21,6 +21,7 @@ from agent_orc.sessions import (
     UnknownProfileError,
     build_command,
     exact_target,
+    input_holds,
     lines_above_input,
     session_id_for,
     text_left_in_input,
@@ -620,3 +621,17 @@ def test_stop_says_no_to_an_open_request_before_the_exit_command(
     manager.stop(session.id)
 
     assert keys == (["Esc", "quit"] if asking else ["quit"])
+
+
+def test_the_field_holds_a_text_only_as_it_was() -> None:
+    assert input_holds(agent_screen("eine lange\n  Nachricht"), "eine lange Nachricht")
+    assert not input_holds(agent_screen("eine Nachricht, ergänzt"), "eine Nachricht")
+    assert not input_holds(agent_screen("Nachricht"), "eine Nachricht")
+    assert not input_holds(agent_screen(""), "eine Nachricht")
+    assert not input_holds("❯ eine Nachricht", "eine Nachricht")
+
+
+def test_a_field_showing_only_the_end_of_a_long_text_still_holds_it() -> None:
+    screen = "\n".join(["─── ↑ 51 more " + "─" * 20, "  Ende der Nachricht", RULE])
+    assert input_holds(screen, "Anfang, Mitte und Ende der Nachricht")
+    assert not input_holds(screen, "Anfang und Ende einer anderen")

@@ -321,6 +321,9 @@ agents:
     # Claude Code close its Remote Control session in the Claude app; a killed one stays there
     # as an offline entry until it is archived by hand.
     exit_command: /exit
+    # A request stopped with Esc before the answer began comes back into the input field; these
+    # keys empty it, and Agent-Orc puts the text into its own message field.
+    clear_input_keys: [Escape, Escape]
     # Every earlier conversation in the folder (also from VS Code or a terminal) can be resumed.
     conversations:
       source: claude

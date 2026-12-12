@@ -11,6 +11,7 @@ from agent_orc.answers import (
     read_turns,
     request_queued,
     typed_line_arrived,
+    unanswered_request,
     waiting_messages,
 )
 
@@ -417,3 +418,29 @@ def test_an_assistant_entry_with_the_text_does_not_count(tmp_path: Path) -> None
     said = entry("assistant", "a12", [{"type": "text", "text": "Welcher Puck ist es?"}])
     transcript, offset = typed_into(tmp_path / "t.jsonl", EARLIER, [said])
     assert not typed_line_arrived(transcript, "Welcher Puck ist es?", offset)
+
+
+def test_the_answer_to_a_permission_request_is_shown_in_its_request(tmp_path: Path) -> None:
+    template = "Rejected. The user said:\n{message}"
+    denied = {"type": "tool_result", "content": "Rejected. The user said:\nnimm die Birne"}
+    failed = {"type": "tool_result", "content": "Exit code 1"}
+    entries = [
+        entry("user", "u1", "Frage"),
+        entry("user", "u2", [failed]),
+        entry("user", "u3", [denied]),
+        entry("assistant", "a4", [{"type": "text", "text": "Birne"}]),
+    ]
+    path = write(tmp_path / "t.jsonl", entries)
+    turn = read_turns(path, limit=10, instead_prompt=template)[0]
+    shown = [(i.id, i.text, i.answer) for i in turn.interjections]
+    assert shown == [("u3", "nimm die Birne", True)]
+    assert read_turns(path, limit=10)[0].interjections == []
+
+
+def test_a_request_is_unanswered_until_something_answers_or_stops_it(tmp_path: Path) -> None:
+    asked = [entry("user", "u1", "Frage"), entry("assistant", "a2", [{"type": "thinking"}])]
+    assert unanswered_request(write(tmp_path / "a.jsonl", asked)) == "Frage"
+    answered = [*asked, entry("assistant", "a3", [{"type": "text", "text": "Antwort"}])]
+    assert unanswered_request(write(tmp_path / "b.jsonl", answered)) is None
+    stopped = [*asked, entry("user", "u3", "[Request interrupted by user]")]
+    assert unanswered_request(write(tmp_path / "c.jsonl", stopped)) is None

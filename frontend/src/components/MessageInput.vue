@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { api } from '../api'
+import { api, ApiError } from '../api'
 import { MESSAGE_FIELD_ATTRIBUTE } from '../columns'
 import { useDictation } from '../composables/useDictation'
 import { useHiddenAtOnce } from '../composables/useHiddenAtOnce'
@@ -33,7 +33,7 @@ const FIELD_MAX_HEIGHT_PERCENT = 20
 
 const toast = useToast()
 const { sessions } = useSessions()
-const { locale } = useI18n()
+const { locale, t } = useI18n()
 // A yes or no each: the sessions come anew every few seconds, and a new object would draw anew.
 const busy = computed(() => sessions.value.find((session) => session.id === props.sessionId)?.busy === true)
 const subagentsWorking = computed(() => sessions.value.find((session) => session.id === props.sessionId)?.subagents === true)
@@ -236,6 +236,36 @@ const placeholder = computed(() => {
 })
 const sendable = computed(() => awaiting.value < 2 && (text.value !== '' || attachments.value.length > 0))
 
+// A request stopped before its answer began: Claude puts it back into the terminal's input field,
+// the server moves it out, and one page takes it into this field (not a page nobody looks at).
+const takenBack = computed(() => sessions.value.find((session) => session.id === props.sessionId)?.taken_back ?? null)
+
+/** The text put into the field, or false if there is none (left) for this page. */
+async function claimTakenBack(): Promise<boolean> {
+  if (takenBack.value === null || document.visibilityState !== 'visible') return false
+  return takeIntoField()
+}
+
+async function takeIntoField(): Promise<boolean> {
+  try {
+    const { text: returned } = await api.claimTakenBack(props.sessionId)
+    if (returned === null) return false
+    text.value = [returned, text.value].filter((part) => part !== '').join('\n')
+    return true
+  } catch (error) {
+    toast.error(error)
+    return false
+  }
+}
+
+async function announceTakenBack(): Promise<void> {
+  if (await claimTakenBack()) toast.info(t('terminal.takenBack'))
+}
+
+watch(takenBack, () => void announceTakenBack(), { immediate: true })
+onMounted(() => document.addEventListener('visibilitychange', announceTakenBack))
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', announceTakenBack))
+
 async function submit(): Promise<void> {
   if (!sendable.value) return
   const sent = { text: text.value, attachments: attachments.value }
@@ -249,6 +279,8 @@ async function submit(): Promise<void> {
     text.value = [sent.text, text.value].filter((part) => part !== '').join(' ')
     attachments.value = [...sent.attachments, ...attachments.value]
     toast.error(error)
+    // Refused because the request before this one had come back: both now stand in the field.
+    if (error instanceof ApiError && error.code === 'TakenBackError') await takeIntoField()
   }
 }
 

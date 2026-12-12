@@ -521,6 +521,10 @@ class AgentProfile(StrictModel):
     # /exit): only then does Claude Code close its Remote Control session in the Claude app, a
     # killed one stays there as an offline entry until it is archived by hand.
     exit_command: str | None = None
+    # Keys (tmux names) that empty the input field (Claude: Esc twice). A request stopped before
+    # its answer began is put back into that field by Claude, where the next text typed would be
+    # appended to it: with these keys set, it is moved to Agent-Orc's message field.
+    clear_input_keys: list[str] | None = None
     # Environment of the agent; {effort} is its level, {suffix} that of a further agent in the
     # folder (an entry is left out when its placeholder has no value).
     env: dict[str, str] = {}

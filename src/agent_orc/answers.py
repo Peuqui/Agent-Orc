@@ -60,6 +60,8 @@ class Interjection:
     images: int
     # Not yet delivered to the agent (it takes it at its next step).
     pending: bool
+    # The answer to a permission request: no, and what to do instead.
+    answer: bool = False
 
 
 @dataclass
@@ -121,9 +123,29 @@ def _handed_over(entry: dict[str, Any]) -> Interjection | None:
     return Interjection(entry["uuid"], entry["timestamp"], text, images, pending=False)
 
 
-def read_turns(transcript: Path, limit: int) -> list[Turn]:
+def _permission_answer(entry: dict[str, Any], instead_prompt: str) -> Interjection | None:
+    """What the user answered a permission request instead of yes: Claude writes it as the failed
+    result of the tool call, in the words of `instead_prompt` (config, Claude's own by default)."""
+    content = entry["message"]["content"]
+    if not isinstance(content, list):
+        return None
+    before, _, after = instead_prompt.partition("{message}")
+    for block in content:
+        result = block.get("content")
+        if block.get("type") != "tool_result" or not isinstance(result, str):
+            continue
+        if result.startswith(before) and result.endswith(after):
+            words = _typed_text(result[len(before) : len(result) - len(after)])
+            return Interjection(
+                entry["uuid"], entry["timestamp"], words, 0, pending=False, answer=True
+            )
+    return None
+
+
+def read_turns(transcript: Path, limit: int, instead_prompt: str | None = None) -> list[Turn]:
     """The last `limit` requests with their texts, oldest first. A request that is still being
-    answered is included with what the agent has written so far."""
+    answered is included with what the agent has written so far. With `instead_prompt`, also
+    what the user answered permission requests."""
     entries: list[dict[str, Any]] = []
     prompts = 0
     for line in lines_from_end(transcript, SCAN_BYTES):
@@ -161,6 +183,10 @@ def read_turns(transcript: Path, limit: int) -> list[Turn]:
             prompt = _typed_text(_entry_text(entry))
             _take_as_request(prompt, waiting)
             turns.append(Turn(entry["uuid"], entry["timestamp"], prompt, images))
+        elif entry["type"] == "user" and instead_prompt is not None:
+            answered = _permission_answer(entry, instead_prompt)
+            if turns and answered is not None:
+                turns[-1].interjections.append(answered)
         elif turns and _entry_text(entry):
             text = AnswerText(id=entry["uuid"], time=entry["timestamp"], text=_entry_text(entry))
             turns[-1].texts.append(text)
@@ -174,6 +200,14 @@ def read_turns(transcript: Path, limit: int) -> list[Turn]:
                     )
                 )
     return turns
+
+
+def unanswered_request(transcript: Path) -> str | None:
+    """The text of the newest request as long as nothing answered or stopped it."""
+    turns = read_turns(transcript, 1)
+    if not turns or turns[-1].texts or turns[-1].stops:
+        return None
+    return turns[-1].prompt
 
 
 def waiting_messages(transcript: Path) -> list[Interjection]:

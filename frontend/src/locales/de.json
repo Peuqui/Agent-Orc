@@ -155,6 +155,7 @@
     "undelivered": "⚠ Nicht angekommen ({since}): „{text}“. Der Agent hat die Nachricht nicht übernommen; sie wird nicht von selbst erneut gesendet.",
     "undeliveredToField": "Ins Feld",
     "undeliveredDiscard": "Verwerfen",
+    "takenBack": "Claude hatte die Nachricht zurückgenommen; sie steht wieder im Nachrichtenfeld.",
     "back": "Zurück",
     "placeholder": "Nachricht …",
     "answerPlaceholder": "Nein, mach stattdessen …",
@@ -196,6 +197,7 @@
   },
   "errors": {
     "AwaitingAnswerError": "Eine Rückfrage ist offen: Beantworte sie zuerst an der Karte.",
+    "TakenBackError": "Claude hatte deine vorige Nachricht zurückgenommen. Sie steht jetzt mit im Feld – prüfen und erneut senden.",
     "NetworkError": "Server nicht erreichbar.",
     "OutsideScopeError": "Dieser Ort liegt außerhalb des freigegebenen Bereichs.",
     "FolderBusyError": "In diesem Ordner läuft noch ein Agent. Beende ihn zuerst.",
@@ -858,6 +860,7 @@
     "working": "Der Agent arbeitet noch …",
     "stopped": "Abgebrochen",
     "stoppedEarly": "Abgebrochen, bevor der Agent begonnen hat",
+    "permissionAnswer": "Antwort auf die Rückfrage",
     "allHint": "Alle Texte des Agenten, auch die Zwischenkommentare",
     "readNew": "Neue ({count})",
     "readNewHint": "Die noch nicht gesehenen Antworten vorlesen",

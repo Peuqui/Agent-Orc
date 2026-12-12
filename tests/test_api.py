@@ -4480,6 +4480,97 @@ def test_a_stop_before_the_answer_is_told_to_the_answers_view(
         assert listed["busy"] is False and listed["stopped_early"] >= before
 
 
+class FieldAgent:
+    """A shell standing in for an agent whose input field holds `held` until it is emptied."""
+
+    def __init__(
+        self, config: Config, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, held: str
+    ) -> None:
+        transcript = tmp_path / "conversation.jsonl"
+        asked = {
+            "type": "user",
+            "uuid": "u1",
+            "timestamp": "2026-10-06T10:00:00.000Z",
+            "message": {"role": "user", "content": "die Frage"},
+        }
+        transcript.write_text(json.dumps(asked) + "\n", encoding="utf-8")
+        shell = config.agents["shell"]
+        config.agents["shell"] = shell.model_copy(
+            update={"working_line": re.compile("^✻ "), "clear_input_keys": ["Escape", "Escape"]}
+        )
+        self.held = held
+        self.spinner = ""
+        self.pressed: list[str] = []
+        rule = "─" * 40
+        monkeypatch.setattr(
+            "agent_orc.sessions.SessionManager.text",
+            lambda *_: f"{self.spinner}\n{rule}\n❯ {self.held}\n{rule}\n  auto mode",
+        )
+        monkeypatch.setattr("agent_orc.sessions.SessionManager.press_keys", self.press)
+        monkeypatch.setattr("agent_orc.api.session_transcript", lambda _: transcript)
+
+    def press(self, _session_id: str, keys: list[str]) -> None:
+        self.pressed += keys
+        self.held = ""
+
+
+def test_a_request_back_in_the_field_goes_to_the_message_field(
+    config: Config, home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agent = FieldAgent(config, monkeypatch, tmp_path, "die Frage")
+    monkeypatch.setattr("agent_orc.api.AGENT_CHECK_SECONDS", 0.05)
+    with TestClient(create_app(config, new_credentials(PASSWORD), static_dir=None)) as client:
+        client.post("/api/login", json={"password": PASSWORD})
+        session_id = start_shell(client, home / "projects" / "a")
+        store_activity(session_id, busy=True)
+        deadline = time.monotonic() + 5
+        while client.get("/api/sessions").json()[0]["taken_back"] is None:
+            assert time.monotonic() < deadline
+            time.sleep(0.05)
+        listed = client.get("/api/sessions").json()[0]
+        assert listed["busy"] is False and listed["stopped_early"] is not None
+        assert agent.pressed == ["Escape", "Escape"]
+        url = f"/api/sessions/{session_id}/taken-back"
+        assert client.post(url).json() == {"text": "die Frage"}
+        # Given to one page only.
+        assert client.post(url).json() == {"text": None}
+
+
+def test_a_message_is_not_typed_onto_a_request_back_in_the_field(
+    config: Config, home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agent = FieldAgent(config, monkeypatch, tmp_path, "die Frage")
+    typed_lines: list[str] = []
+    monkeypatch.setattr(
+        "agent_orc.sessions.SessionManager.type_line", lambda *args: typed_lines.append(args[2])
+    )
+    with TestClient(create_app(config, new_credentials(PASSWORD), static_dir=None)) as client:
+        client.post("/api/login", json={"password": PASSWORD})
+        session_id = start_shell(client, home / "projects" / "a")
+        url = f"/api/sessions/{session_id}/message"
+        refused = client.post(url, json={"text": "und auf Deutsch"})
+        assert refused.status_code == 409 and refused.json()["error"] == "TakenBackError"
+        assert typed_lines == [] and agent.pressed == ["Escape", "Escape"]
+        taken = client.post(f"/api/sessions/{session_id}/taken-back").json()
+        assert taken == {"text": "die Frage"}
+        assert client.post(url, json={"text": "nochmal"}).status_code == 204
+        assert typed_lines == ["nochmal"]
+
+
+def test_the_field_of_a_working_agent_is_left_alone(
+    config: Config, home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agent = FieldAgent(config, monkeypatch, tmp_path, "die Frage")
+    agent.spinner = "✻ Working…"
+    monkeypatch.setattr("agent_orc.sessions.SessionManager.type_line", lambda *_: None)
+    with TestClient(create_app(config, new_credentials(PASSWORD), static_dir=None)) as client:
+        client.post("/api/login", json={"password": PASSWORD})
+        session_id = start_shell(client, home / "projects" / "a")
+        url = f"/api/sessions/{session_id}/message"
+        assert client.post(url, json={"text": "noch was"}).status_code == 204
+        assert agent.pressed == []
+
+
 def test_a_broadcast_and_a_due_prompt_wait_for_the_answer(
     config: Config, home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

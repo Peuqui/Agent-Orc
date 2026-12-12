@@ -196,7 +196,9 @@ einen SSH-Tunnel ([Mehrere Rechner](#mehrere-rechner)).
   (unterbricht ihn), außer es schließt ein Menü des Felds; ein zweites Esc innerhalb einer Sekunde
   entfällt, damit die Rewind-Liste von Claude Code nicht versehentlich aufgeht. Die
   Antwort-Ansicht zeigt „Der Agent arbeitet noch“, solange er es tut, und danach, wo du ihn
-  abgebrochen hast. Die Taste ✕Sub
+  abgebrochen hast, außerdem deine Antworten auf Rückfragen. Brichst du ab, bevor die Antwort
+  begonnen hat, legt Claude Code deine Nachricht ins Eingabefeld des Terminals zurück; Agent-Orc
+  holt sie in sein eigenes Nachrichtenfeld, damit die nächste nicht daran angehängt wird. Die Taste ✕Sub
   beendet die Subagenten und Workflows des Agenten im Hintergrund, was Esc nicht tut.
 - Mit der Maus markiert Umschalt und Ziehen direkt im Terminal (einfaches Ziehen scrollt, das
   übernimmt tmux); beim Loslassen ist es kopiert, und Strg+C bei einer Markierung kopiert ebenfalls,

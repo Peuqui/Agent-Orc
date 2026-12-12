@@ -155,6 +155,7 @@
     "undelivered": "⚠ Not delivered ({since}): “{text}”. The agent did not take the message; it is not sent again by itself.",
     "undeliveredToField": "Into the field",
     "undeliveredDiscard": "Discard",
+    "takenBack": "Claude had taken the message back; it is in the message field again.",
     "back": "Back",
     "placeholder": "Message …",
     "answerPlaceholder": "No, do this instead …",
@@ -196,6 +197,7 @@
   },
   "errors": {
     "AwaitingAnswerError": "A permission request is open: answer it on the card first.",
+    "TakenBackError": "Claude had taken your previous message back. It is now in the field too: check and send again.",
     "NetworkError": "Server not reachable.",
     "OutsideScopeError": "This location is outside the allowed area.",
     "FolderBusyError": "An agent is still running in this folder. Stop it first.",
@@ -858,6 +860,7 @@
     "working": "The agent is still working …",
     "stopped": "Stopped",
     "stoppedEarly": "Stopped before the agent began",
+    "permissionAnswer": "Answer to the permission request",
     "allHint": "Every text of the agent, the comments in between too",
     "readNew": "New ({count})",
     "readNewHint": "Read the answers not seen yet",

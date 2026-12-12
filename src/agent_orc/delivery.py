@@ -38,6 +38,15 @@ class TranscriptMark:
 
 
 @dataclass
+class TypedLine:
+    """The newest text typed into an agent that keeps its conversation."""
+
+    text: str
+    # The agent gave it back before taking it (see withdraw): its absence says nothing then.
+    withdrawn: bool = False
+
+
+@dataclass
 class Undelivered:
     """A typed text that did not show up in the agent's conversation."""
 
@@ -75,6 +84,7 @@ class DeliveryWatch:
         # No lock: the watching threads only assign and pop single entries, and readers take a
         # copy, which is atomic for a dict under the interpreter's lock.
         self._undelivered: dict[str, Undelivered] = {}
+        self._typed: dict[str, TypedLine] = {}
 
     def type_line(self, session_id: str, line: str) -> None:
         """Type the line into the agent, and watch for it in the agent's conversation."""
@@ -85,9 +95,23 @@ class DeliveryWatch:
         mark = self._mark(session_id)
         typed_at = self._clock()
         self._sessions.type_line(session_id, line)
+        typed = self._typed[session_id] = TypedLine(line)
         threading.Thread(
-            target=self._watch, args=(session_id, line, typed_at, mark, screen_before), daemon=True
+            target=self._watch, args=(session_id, typed, typed_at, mark, screen_before), daemon=True
         ).start()
+
+    def last_typed(self, session_id: str) -> str | None:
+        typed = self._typed.get(session_id)
+        return None if typed is None or typed.withdrawn else typed.text
+
+    def withdraw(self, session_id: str, text: str) -> None:
+        """The text went back to the user before the agent took it: not to be reported as lost."""
+        typed = self._typed.get(session_id)
+        if typed is not None and typed.text.split() == text.split():
+            typed.withdrawn = True
+        for lost in self.undelivered(session_id):
+            if lost.text.split() == text.split():
+                self.drop(lost.id)
 
     def undelivered(self, session_id: str) -> list[Undelivered]:
         """The session's texts that did not arrive, oldest first."""
@@ -127,17 +151,18 @@ class DeliveryWatch:
     def _watch(
         self,
         session_id: str,
-        line: str,
+        typed: TypedLine,
         typed_at: float,
         mark: TranscriptMark,
         screen_before: str,
     ) -> None:
+        line = typed.text
         deadline = time.monotonic() + self._terminal.delivery_check_seconds
         while time.monotonic() < deadline:
             if self._arrived(session_id, line, mark):
                 return
             time.sleep(self._terminal.delivery_poll_ms / MILLISECONDS_PER_SECOND)
-        if self._arrived(session_id, line, mark):
+        if typed.withdrawn or self._arrived(session_id, line, mark):
             return
         self._report_lost(session_id, line, typed_at, screen_before)
 

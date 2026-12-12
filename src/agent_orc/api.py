@@ -12,6 +12,7 @@ import socket
 import subprocess
 import threading
 import time
+import uuid
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import asdict
@@ -53,6 +54,7 @@ from agent_orc.answers import (
     Turn,
     read_image,
     read_turns,
+    unanswered_request,
     waiting_messages,
 )
 from agent_orc.approvals import (
@@ -239,6 +241,7 @@ from agent_orc.sessions import (
     SessionNotFoundError,
     UnknownProfileError,
     check_suffix,
+    input_holds,
     session_id_for,
 )
 from agent_orc.shared_settings import SharedSettings, SharedSettingsInvalidError, changed
@@ -450,6 +453,11 @@ class AwaitingAnswerError(RuntimeError):
     """The agent waits for the answer to a permission request: what is typed would answer it."""
 
 
+class TakenBackError(RuntimeError):
+    """The agent had given the request before this one back into its input field: it went to
+    Agent-Orc's message field, and this text is not sent on top of it unseen."""
+
+
 class ContextCommandNotConfiguredError(ValueError):
     """The agent's profile has no such command for its context (clear, compact)."""
 
@@ -487,6 +495,7 @@ ERROR_STATUS: dict[type[Exception], int] = {
     FolderBusyError: status.HTTP_409_CONFLICT,
     AgentBusyError: status.HTTP_409_CONFLICT,
     AwaitingAnswerError: status.HTTP_409_CONFLICT,
+    TakenBackError: status.HTTP_409_CONFLICT,
     ContextCommandNotConfiguredError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     ProfileCommandError: status.HTTP_503_SERVICE_UNAVAILABLE,
     UnknownModelError: status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -838,6 +847,13 @@ class ModelRequest(BaseModel):
     effort: str | None = None
 
 
+class TakenBack(NamedTuple):
+    """A request moved out of an agent's input field, waiting for a page to take it."""
+
+    id: str
+    text: str
+
+
 class ModelChange(NamedTuple):
     """A model change waiting for the agent to finish its answer."""
 
@@ -915,6 +931,36 @@ def create_app(
 
     delivery = DeliveryWatch(config.terminal, config.agents, sessions, transcript_of, clock)
 
+    # Requests Claude took back into an agent's input field, moved out of it and waiting for a page
+    # to put them into its message field: per session the newest, with an id of its own.
+    taken_back: dict[str, TakenBack] = {}
+
+    def take_back(session: AgentSession) -> bool:
+        """A request stopped before its answer began stands in the agent's input field again,
+        where the next text typed would be appended to it: empty the field and keep the text for
+        the message field. Only a field holding exactly that request, and only of an agent showing
+        no work (while it takes a request in, its field is empty and its spinner runs, so the keys
+        stop nothing); True if it was so."""
+        profile = config.agents.get(session.profile)
+        if not session.running or profile is None or profile.clear_input_keys is None:
+            return False
+        screen = sessions.text(session.id, SCREEN_ONLY)
+        if profile.working_line is not None and shows_work(
+            lambda: screen, profile.working_line, profile.working_footer, profile.scrolled_line
+        ):
+            return False
+        transcript = session_transcript(session)
+        sent = [delivery.last_typed(session.id)]
+        sent.append(None if transcript is None else unanswered_request(transcript))
+        text = next((t for t in sent if t and input_holds(screen, t)), None)
+        if text is None:
+            return False
+        sessions.press_keys(session.id, profile.clear_input_keys)
+        delivery.withdraw(session.id, text)
+        taken_back[session.id] = TakenBack(uuid.uuid4().hex, text)
+        logger.info("%s: took the request back out of the input field: %r", session.id, text[:200])
+        return True
+
     def blocking_requests(
         session: AgentSession, requests: list[ApprovalRequest]
     ) -> list[ApprovalRequest]:
@@ -946,6 +992,9 @@ def create_app(
         dialog, and none escapes the check whether it arrived."""
         if awaits_answer(session_id):
             raise AwaitingAnswerError(session_id)
+        session = sessions.by_id(session_id)
+        if session is not None:
+            take_back(session)
         delivery.type_line(session_id, line)
 
     def type_or_queue(session_id: str, line: str) -> None:
@@ -1138,6 +1187,8 @@ def create_app(
     def resume_agent(
         session: AgentSession, env: dict[str, str], model: str | None = None
     ) -> AgentSession:
+        # The exit command would be appended to a request standing in the field, and send it.
+        take_back(session)
         restarted = sessions.restart(session, env, own_conversation(session), model)
         # The ended agent cannot report that it stopped working.
         store_activity(session.id, busy=False)
@@ -1553,6 +1604,7 @@ def create_app(
         for session_id in activity_seen.keys() - {s.id for s in listed if s.running}:
             del activity_seen[session_id]
             stopped_early.pop(session_id, None)
+            taken_back.pop(session_id, None)
         for session in listed:
             if not session.running:
                 continue
@@ -1560,6 +1612,13 @@ def create_app(
             note_activity(session, "reported")
             if end_interrupted_answer(session):
                 note_activity(session, "stop mark in the transcript")
+            # The request back in the field says it too, sooner and surer than the looks below.
+            if session_busy(session) and session.id not in waiting and take_back(session):
+                store_activity(session.id, busy=False)
+                stopped_early[session.id] = clock()
+                note_activity(session, "request back in the input field")
+                contradicting_looks.pop(session.id, None)
+                continue
             profile = config.agents.get(session.profile)
             if profile is None or profile.working_line is None or session.id in waiting:
                 contradicting_looks.pop(session.id, None)
@@ -2382,6 +2441,8 @@ def create_app(
             "busy": session_busy(session),
             # Set when the agent stopped before its answer began (see stopped_early).
             "stopped_early": stopped_early.get(session.id),
+            # A request moved out of the agent's input field, for the message field (its id).
+            "taken_back": entry.id if (entry := taken_back.get(session.id)) else None,
             # Subagents or workflows still run, also while the agent itself rests.
             "subagents": subagents_working.get(session.id, False),
             # As stored for the agent; it gets them at start.
@@ -2855,7 +2916,8 @@ def create_app(
         # Newest conversation first; earlier ones (before a handover to a fresh session) fill up.
         found: list[Turn] = []
         for transcript in reversed(agent_transcripts(session)):
-            found = read_turns(transcript, turns - len(found)) + found
+            older = read_turns(transcript, turns - len(found), config.approvals.instead_prompt)
+            found = older + found
             if len(found) >= turns:
                 break
         ids = [turn.id for turn in found]
@@ -3178,6 +3240,9 @@ def create_app(
         status_code=status.HTTP_204_NO_CONTENT,
     )
     def stop_session(session_id: str) -> None:
+        session = sessions.by_id(session_id)
+        if session is not None:
+            take_back(session)
         sessions.stop(session_id)
         remove_scheduled_of(session_id)
         forget_agent(session_id)
@@ -3220,11 +3285,20 @@ def create_app(
             raise SessionNotFoundError(session_id)
         requests = blocking_requests(session, open_requests())
         if not requests:
+            if take_back(session):
+                raise TakenBackError(session_id)
             type_line(session_id, body.text)
         elif len(requests) > 1 or body.text.startswith(UNRECORDED_PREFIXES):
             raise AwaitingAnswerError(session_id)
         else:
             decide(requests[0], False, message=instead_message(body.text))
+
+    @app.post("/api/sessions/{session_id}/taken-back", dependencies=authenticated)
+    def claim_taken_back(session_id: str) -> dict[str, str | None]:
+        """The text of a request moved out of the agent's input field, for one page only: the
+        first to ask puts it into its message field, the others get none."""
+        entry = taken_back.pop(session_id, None)
+        return {"text": None if entry is None else entry.text}
 
     @app.delete(
         "/api/sessions/{session_id}/undelivered/{entry_id}",

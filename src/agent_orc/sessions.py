@@ -63,6 +63,10 @@ EXIT_POLL_SECONDS = 0.2
 NO_SERVER_MARKERS = ("no server running", "error connecting")
 # Claude Code draws its input field between two rules; the top one may carry a label after them.
 INPUT_RULE_PREFIX = "──"
+# Its mark before the text in the field, and the one in the top rule of a field that shows only
+# the end of a long text ("─── ↑ 51 more ───").
+INPUT_PROMPT_MARK = "❯"
+INPUT_SCROLLED_MARK = "↑"
 # How much of a submitted text's end is looked for in the input field.
 SUBMIT_CHECK_TAIL_CHARS = 40
 # What tmux knows of a pane's terminal, logged when a text did not get through (see pane_state).
@@ -194,6 +198,21 @@ def lines_below_input(screen: str) -> list[str] | None:
     if len(rules) < 2:
         return None
     return lines[rules[-1] + 1 :]
+
+
+def input_holds(screen: str, text: str) -> bool:
+    """Whether the agent's input field holds exactly `text`, nothing added: all of it, or its end
+    where the field shows only that. Whitespace does not count: the agent wraps long text."""
+    lines = screen.splitlines()
+    rules = _input_rules(lines)
+    if len(rules) < 2:
+        return False
+    shown = "".join("".join(lines[rules[-2] + 1 : rules[-1]]).split())
+    shown = shown.removeprefix(INPUT_PROMPT_MARK)
+    whole = "".join(text.split())
+    if INPUT_SCROLLED_MARK in lines[rules[-2]]:
+        return shown != "" and whole.endswith(shown)
+    return shown == whole
 
 
 def text_left_in_input(screen: str, text: str) -> bool:
@@ -486,6 +505,12 @@ class SessionManager:
     def press_escape(self, session_id: str) -> None:
         """Esc, as the user would press it: it interrupts the agent's turn."""
         self._tmux("send-keys", "-t", exact_target(session_id), "Escape")
+
+    def press_keys(self, session_id: str, keys: builtins.list[str]) -> None:
+        """Keys by their tmux names, one after the other, as the user would press them."""
+        for key in keys:
+            self._tmux("send-keys", "-t", exact_target(session_id), key)
+            time.sleep(self._terminal.submit_delay_ms / MILLISECONDS_PER_SECOND)
 
     def text(self, session_id: str, history_lines: int) -> str:
         """The session's screen and history as plain text; wrapped lines are joined again."""
