@@ -280,6 +280,18 @@ def test_a_stop_by_the_user_is_found_at_the_end_of_the_conversation(tmp_path: Pa
     assert interrupted_at(write(tmp_path / "t.jsonl", TRANSCRIPT)) is None
 
 
+def test_a_stop_by_the_user_is_shown_in_its_request_not_as_a_new_one(tmp_path: Path) -> None:
+    # 12.12.: the stop mark showed as a message of the user, waiting for an answer.
+    entries = [
+        entry("user", "u1", "Frage"),
+        entry("assistant", "a1", [{"type": "text", "text": "Angefangen"}]),
+        entry("user", "u2", [{"type": "text", "text": "[Request interrupted by user]"}]),
+    ]
+    turns = read_turns(write(tmp_path / "t.jsonl", entries), limit=1)
+    assert [turn.prompt for turn in turns] == ["Frage"]
+    assert [stop.id for stop in turns[0].stops] == ["u2"]
+
+
 def test_what_claude_queues_by_itself_is_not_shown_as_typed(tmp_path: Path) -> None:
     # 26.11.: a task or subagent that ended showed as a waiting message of the user.
     entries = [

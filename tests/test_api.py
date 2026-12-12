@@ -4459,6 +4459,27 @@ def test_a_message_is_typed_once_the_agent_works_on_after_a_yes_in_the_terminal(
         close_request(request.id)
 
 
+def test_a_stop_before_the_answer_is_told_to_the_answers_view(
+    config: Config, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shell = config.agents["shell"]
+    config.agents["shell"] = shell.model_copy(update={"working_line": re.compile("^✻ ")})
+    monkeypatch.setattr("agent_orc.api.AGENT_CHECK_SECONDS", 0.05)
+    monkeypatch.setattr("agent_orc.api.shows_no_work", lambda *_: ["❯ die Frage"])
+    with TestClient(create_app(config, new_credentials(PASSWORD), static_dir=None)) as client:
+        client.post("/api/login", json={"password": PASSWORD})
+        session_id = start_shell(client, home / "projects" / "a")
+        assert client.get("/api/sessions").json()[0]["stopped_early"] is None
+        before = time.time()
+        store_activity(session_id, busy=True)
+        deadline = time.monotonic() + 5
+        while client.get("/api/sessions").json()[0]["stopped_early"] is None:
+            assert time.monotonic() < deadline
+            time.sleep(0.05)
+        listed = client.get("/api/sessions").json()[0]
+        assert listed["busy"] is False and listed["stopped_early"] >= before
+
+
 def test_a_broadcast_and_a_due_prompt_wait_for_the_answer(
     config: Config, home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -495,6 +495,10 @@ class AgentProfile(StrictModel):
     # spinner, "* Marinating… (27s"). An agent counted as working that shows it no more rests
     # again: an answer stopped before it began runs no hook and leaves nothing in the transcript.
     working_line: re.Pattern[str] | None = None
+    # What the agent shows below its input field while it works on its answer (Claude Code: "esc to
+    # interrupt" in its mode line). Claude shows no spinner while it writes a long text, so this
+    # tells then; a subagent in the background does not make it appear.
+    working_footer: re.Pattern[str] | None = None
     # What the agent shows instead of its spinner while its screen is scrolled back (Claude: "1 new
     # message (ctrl+End) ↓"): such a screen says nothing about its work.
     scrolled_line: re.Pattern[str] | None = None

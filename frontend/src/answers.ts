@@ -18,6 +18,13 @@ export function shownTexts(turn: Turn, all: boolean): AnswerText[] {
   })
 }
 
+/** Whether the request was stopped before the agent answered it: nothing came, no stop is
+ * written, and the server found the agent resting after it (`stoppedEarly`, seconds since 1970). */
+export function stoppedUnanswered(turn: Turn, stoppedEarly: number | null): boolean {
+  const unanswered = !turn.texts.length && !turn.stops.length
+  return unanswered && stoppedEarly !== null && Date.parse(turn.time) / 1000 < stoppedEarly
+}
+
 /**
  * The requests after a reload that asked only from `since` on (the newest one held then): those
  * before it as they were, then what came, the newest `limit`. An answer that does not start with

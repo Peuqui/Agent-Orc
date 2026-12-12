@@ -856,6 +856,8 @@
     "viewHint": "Ansicht umschalten: Terminal oder Antworten",
     "empty": "Noch keine Antworten. Sie erscheinen, sobald der Agent etwas geschrieben hat.",
     "working": "Der Agent arbeitet noch …",
+    "stopped": "Abgebrochen",
+    "stoppedEarly": "Abgebrochen, bevor der Agent begonnen hat",
     "allHint": "Alle Texte des Agenten, auch die Zwischenkommentare",
     "readNew": "Neue ({count})",
     "readNewHint": "Die noch nicht gesehenen Antworten vorlesen",

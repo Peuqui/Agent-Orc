@@ -926,7 +926,10 @@ def create_app(
         if not own or profile is None or profile.working_line is None:
             return own
         screen = functools.partial(sessions.text, session.id, SCREEN_ONLY)
-        return [] if shows_work(screen, profile.working_line, profile.scrolled_line) else own
+        working = shows_work(
+            screen, profile.working_line, profile.working_footer, profile.scrolled_line
+        )
+        return [] if working else own
 
     def awaits_answer(session_id: str) -> bool:
         requests = [r for r in open_requests() if r.session == session_id]
@@ -1534,6 +1537,9 @@ def create_app(
     # Each running agent's activity as last seen here: every change goes to the log, with what
     # made it, so a spinner that went missing can be traced.
     activity_seen: dict[str, str | None] = {}
+    # When an agent was last found resting without its answer having begun (see shows_no_work):
+    # Claude leaves no trace of such a stop in the conversation, so the answers view goes by this.
+    stopped_early: dict[str, float] = {}
 
     def note_activity(session: AgentSession, cause: str) -> None:
         now = session_activity(session)
@@ -1546,6 +1552,7 @@ def create_app(
         listed = sessions.list()
         for session_id in activity_seen.keys() - {s.id for s in listed if s.running}:
             del activity_seen[session_id]
+            stopped_early.pop(session_id, None)
         for session in listed:
             if not session.running:
                 continue
@@ -1559,10 +1566,9 @@ def create_app(
                 continue
             screen = functools.partial(sessions.text, session.id, 0)
             now = clock()
-            seen = shows_no_work(session, screen, profile.working_line, profile.scrolled_line, now)
-            work_again = seen is None and shows_work_again(
-                session, screen, profile.working_line, profile.scrolled_line, now
-            )
+            signs = profile.working_line, profile.working_footer, profile.scrolled_line
+            seen = shows_no_work(session, screen, *signs, now)
+            work_again = seen is None and shows_work_again(session, screen, *signs, now)
             if seen is None and not work_again:
                 contradicting_looks.pop(session.id, None)
                 continue
@@ -1577,6 +1583,7 @@ def create_app(
                 note_activity(session, "work on the screen")
                 continue
             store_activity(session.id, busy=False)
+            stopped_early[session.id] = now
             note_activity(session, "no work on the screen")
             # What it showed, to tell a stop before the answer from a screen misread.
             shown = "\n".join(line for line in seen if line.strip())
@@ -2373,6 +2380,8 @@ def create_app(
             # As the agent reports it; before its first report, the level it started with.
             "effort": status.get("effort") or own.effort,
             "busy": session_busy(session),
+            # Set when the agent stopped before its answer began (see stopped_early).
+            "stopped_early": stopped_early.get(session.id),
             # Subagents or workflows still run, also while the agent itself rests.
             "subagents": subagents_working.get(session.id, False),
             # As stored for the agent; it gets them at start.

@@ -856,6 +856,8 @@
     "viewHint": "Switch the view: terminal or answers",
     "empty": "No answers yet. They appear once the agent has written something.",
     "working": "The agent is still working …",
+    "stopped": "Stopped",
+    "stoppedEarly": "Stopped before the agent began",
     "allHint": "Every text of the agent, the comments in between too",
     "readNew": "New ({count})",
     "readNewHint": "Read the answers not seen yet",

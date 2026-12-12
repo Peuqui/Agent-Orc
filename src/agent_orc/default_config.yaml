@@ -404,6 +404,9 @@ agents:
     # ("✻ Baked for 9s", no "…"). Once it is gone, an agent counted as working rests again (an
     # answer stopped before it began runs no hook).
     working_line: '^[^●❯\s] [^…]+…(\s|$)'
+    # In the mode line below the input field as long as it works, also while it writes a long text,
+    # when no spinner is shown.
+    working_footer: 'esc to interrupt'
     # Shown instead of the spinner while the screen is scrolled back: no judgement then.
     scrolled_line: '\(ctrl\+End\)'
     # The list below its input field of the subagents and workflows still running ("  ◯ general-purpose

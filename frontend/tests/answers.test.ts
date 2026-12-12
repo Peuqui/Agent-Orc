@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { isUnread, mergeTurns, shownTexts, spokenAs, unreadTexts, uploadMentions } from '../src/answers.ts'
+import { isUnread, mergeTurns, shownTexts, spokenAs, stoppedUnanswered, unreadTexts, uploadMentions } from '../src/answers.ts'
 
 const text = (id: string, time: string) => ({ id, time, text: id })
 const turn = (id: string, texts: ReturnType<typeof text>[]) => ({
@@ -10,6 +10,7 @@ const turn = (id: string, texts: ReturnType<typeof text>[]) => ({
   images: 0,
   texts,
   interjections: [],
+  stops: [],
 })
 
 const turns = [
@@ -62,7 +63,7 @@ test('pictures attached in Agent-Orc are told apart from the message text', () =
 })
 
 test('a request is marked as spoken by the latest one sent before it with the same text', () => {
-  const turn = { id: 't', time: '2026-10-07T10:00:05.000Z', prompt: 'starte die Tests', images: 0, texts: [], interjections: [] }
+  const turn = { id: 't', time: '2026-10-07T10:00:05.000Z', prompt: 'starte die Tests', images: 0, texts: [], interjections: [], stops: [] }
   const spoken = (id: string, time: string, request = 'starte die Tests') => ({ id, time, request, heard: 'x', score: null, recording: true })
   const earlier = spoken('a', '2026-10-07T10:00:01+00:00')
   const later = spoken('b', '2026-10-07T10:00:04.500000+00:00')
@@ -92,4 +93,15 @@ test('an answer that does not start with the request asked from is all there is'
   assert.deepEqual(mergeTurns(turns, fresh, 't3', 20), fresh)
   assert.deepEqual(mergeTurns([], fresh, undefined, 20), fresh)
   assert.deepEqual(mergeTurns(turns, [], 't3', 20), [])
+})
+
+test('a request counts as stopped early only without answer and stop, and found resting after it', () => {
+  const asked = { ...turn('t', []), time: '2026-10-06T10:00:00.000Z' }
+  const after = Date.parse(asked.time) / 1000 + 5
+  assert.equal(stoppedUnanswered(asked, after), true)
+  assert.equal(stoppedUnanswered(asked, null), false)
+  // An earlier stop says nothing about a request sent since.
+  assert.equal(stoppedUnanswered(asked, after - 10), false)
+  assert.equal(stoppedUnanswered({ ...asked, texts: [text('a', asked.time)] }, after), false)
+  assert.equal(stoppedUnanswered({ ...asked, stops: [{ id: 's', time: asked.time }] }, after), false)
 })

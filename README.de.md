@@ -194,7 +194,9 @@ einen SSH-Tunnel ([Mehrere Rechner](#mehrere-rechner)).
   Bildschirmtastatur, frei anpassbar und mit Text-Tasten (Makros); eine Textansicht zum
   Markieren und Kopieren, anklickbare Links. Esc im Eingabefeld geht ebenfalls an den Agenten
   (unterbricht ihn), außer es schließt ein Menü des Felds; ein zweites Esc innerhalb einer Sekunde
-  entfällt, damit die Rewind-Liste von Claude Code nicht versehentlich aufgeht. Die Taste ✕Sub
+  entfällt, damit die Rewind-Liste von Claude Code nicht versehentlich aufgeht. Die
+  Antwort-Ansicht zeigt „Der Agent arbeitet noch“, solange er es tut, und danach, wo du ihn
+  abgebrochen hast. Die Taste ✕Sub
   beendet die Subagenten und Workflows des Agenten im Hintergrund, was Esc nicht tut.
 - Mit der Maus markiert Umschalt und Ziehen direkt im Terminal (einfaches Ziehen scrollt, das
   übernimmt tmux); beim Loslassen ist es kopiert, und Strg+C bei einer Markierung kopiert ebenfalls,

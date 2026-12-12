@@ -305,10 +305,10 @@ def test_an_answer_stopped_before_it_began_shows_on_the_screen(tmp_path: Path) -
     assert working is not None
     later = ASKED_SECONDS + 60
     session = marked_busy(tmp_path, "s-1")
-    assert shows_no_work(session, lambda: WORKING_SCREEN, working, None, later) is None
-    assert shows_no_work(session, lambda: TASKS_SCREEN, working, None, later) is None
-    assert shows_no_work(session, lambda: STARTING_SCREEN, working, None, later) is None
-    assert shows_no_work(session, lambda: RESTING_SCREEN, working, None, later) is not None
+    assert shows_no_work(session, lambda: WORKING_SCREEN, working, None, None, later) is None
+    assert shows_no_work(session, lambda: TASKS_SCREEN, working, None, None, later) is None
+    assert shows_no_work(session, lambda: STARTING_SCREEN, working, None, None, later) is None
+    assert shows_no_work(session, lambda: RESTING_SCREEN, working, None, None, later) is not None
 
 
 def test_the_screen_counts_only_a_while_after_the_mark(tmp_path: Path) -> None:
@@ -317,7 +317,7 @@ def test_the_screen_counts_only_a_while_after_the_mark(tmp_path: Path) -> None:
     # Just marked: the agent has not drawn its work yet, the screen is not even asked.
     session = marked_busy(tmp_path, "s-1")
     assert (
-        shows_no_work(session, lambda: pytest.fail("asked"), working, None, ASKED_SECONDS + 1)
+        shows_no_work(session, lambda: pytest.fail("asked"), working, None, None, ASKED_SECONDS + 1)
         is None
     )
 
@@ -331,10 +331,10 @@ def test_a_scrolled_back_screen_says_nothing_about_the_work(tmp_path: Path) -> N
     assert config.working_line is not None and config.scrolled_line is not None
     later = ASKED_SECONDS + 60
     session = marked_busy(tmp_path, "s-1")
-    assert shows_no_work(session, lambda: SCROLLED_SCREEN, config.working_line, None, later)
+    assert shows_no_work(session, lambda: SCROLLED_SCREEN, config.working_line, None, None, later)
     assert (
         shows_no_work(
-            session, lambda: SCROLLED_SCREEN, config.working_line, config.scrolled_line, later
+            session, lambda: SCROLLED_SCREEN, config.working_line, None, config.scrolled_line, later
         )
         is None
     )
@@ -350,7 +350,7 @@ def test_a_resting_agent_showing_its_spinner_works_again(tmp_path: Path) -> None
     later = ASKED_SECONDS + 60
 
     def again(screen: str, now: float) -> bool:
-        return shows_work_again(resting, lambda: screen, working, scrolled, now)
+        return shows_work_again(resting, lambda: screen, working, None, scrolled, now)
 
     assert again(WORKING_SCREEN, later)
     assert not again(RESTING_SCREEN, later)
@@ -361,6 +361,24 @@ def test_a_resting_agent_showing_its_spinner_works_again(tmp_path: Path) -> None
     store_activity("s-1", busy=True)
     os.utime(activity_file("s-1"), (ASKED_SECONDS, ASKED_SECONDS))
     assert not again(WORKING_SCREEN, later)
+
+
+def test_the_mode_line_shows_work_while_a_long_text_is_written(tmp_path: Path) -> None:
+    # 12.12.: no spinner while Claude wrote a long text, and the agent was taken for resting.
+    config = parse_config(default_config_text()).agents["claude"]
+    working, footer, scrolled = config.working_line, config.working_footer, config.scrolled_line
+    assert working is not None and footer is not None
+    writing = "  Die Schienen glänzten im Licht.\n\n" + INPUT_FIELD
+    writing += "\n  ⏵⏵ auto mode on · esc to interrupt"
+    later = ASKED_SECONDS + 60
+    session = marked_busy(tmp_path, "s-1")
+    assert shows_no_work(session, lambda: writing, working, footer, scrolled, later) is None
+    assert shows_no_work(session, lambda: writing, working, None, scrolled, later) is not None
+    store_activity("s-1", busy=False)
+    os.utime(activity_file("s-1"), (ASKED_SECONDS, ASKED_SECONDS))
+    assert shows_work_again(session, lambda: writing, working, footer, scrolled, later)
+    # Only subagents in the background: the mode line says nothing of the agent's own work.
+    assert not shows_work_again(session, lambda: SUBAGENTS_SCREEN, working, footer, scrolled, later)
 
 
 def listed_subagents(screen: str) -> bool | None:

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { api, type AnswerText, type Interjection, type SpokenRequest, type Turn } from '../api'
-import { isUnread, mergeTurns, shownTexts, spokenAs, uploadMentions } from '../answers'
+import { api, type AnswerText, type Interjection, type SpokenRequest, type Stop, type Turn } from '../api'
+import { isUnread, mergeTurns, shownTexts, spokenAs, stoppedUnanswered, uploadMentions } from '../answers'
 import { summaryOf } from '../speechText'
 import { markSeen, seenUntil } from '../composables/useAnswerSeen'
 import { useAnswerFileLinks } from '../composables/useAnswerFileLinks'
@@ -70,8 +70,9 @@ interface Shown {
   turn: Turn
   /** The agent's texts shown (all of them, or the last), for reading aloud. */
   texts: AnswerText[]
-  /** What is shown below the request in the order it happened: the agent's texts and what the user typed in between. */
-  items: (({ kind: 'agent' } & AnswerText) | ({ kind: 'user' } & Interjection))[]
+  /** What is shown below the request in the order it happened: the agent's texts, what the user typed in between
+   * and where the user stopped it. */
+  items: (({ kind: 'agent' } & AnswerText) | ({ kind: 'user' } & Interjection) | ({ kind: 'stop' } & Stop))[]
 }
 
 const shown = computed<Shown[]>(() =>
@@ -80,6 +81,7 @@ const shown = computed<Shown[]>(() =>
     const items: Shown['items'] = [
       ...texts.map((text) => ({ kind: 'agent' as const, ...text })),
       ...turn.interjections.map((interjection) => ({ kind: 'user' as const, ...interjection })),
+      ...turn.stops.map((stop) => ({ kind: 'stop' as const, ...stop })),
     ]
     // ISO times in the same format compare as text.
     return { turn, texts, items: items.sort((a, b) => a.time.localeCompare(b.time)) }
@@ -174,10 +176,11 @@ async function load(): Promise<void> {
   }
   const first = !loaded.value
   loaded.value = true
-  // A request is the reader's own, and so is what the reader typed in between; the rest are the agent's answers.
+  // A request is the reader's own, and so is what the reader typed in between or stopped; the rest are the agent's
+  // answers.
   const messages = shown.value.flatMap((entry) => [
     { id: entry.turn.id, own: true },
-    ...entry.items.map((item) => ({ id: item.id, own: item.kind === 'user' })),
+    ...entry.items.map((item) => ({ id: item.id, own: item.kind !== 'agent' })),
   ])
   const fresh = known === null ? [] : messages.filter((message) => !known?.has(message.id))
   known = new Set(messages.map((message) => message.id))
@@ -345,6 +348,10 @@ function jogToTop(): void {
               <span v-if="item.pending"> · {{ $t('answers.pending') }}</span>
             </p>
           </div>
+          <!-- Stopped with Esc: said here, as the answer above may look like any finished one. -->
+          <p v-else-if="item.kind === 'stop'" :data-anchor="item.id" class="flex items-center gap-1.5 text-sm text-highlight-200">
+            <AppIcon name="stop" />{{ $t('answers.stopped') }} · {{ formatMoment(new Date(item.time), locale) }}
+          </p>
           <!-- The red edge of an unread answer changes colours only: the card's own left border turns red
                and an inset shadow widens it, which takes no room. A wider border given back by the padding
                did not always add up under zoom and display scaling, and the text then wrapped differently
@@ -390,10 +397,16 @@ function jogToTop(): void {
             </div>
           </article>
         </template>
-        <!-- The request being answered right now has no text yet. -->
-        <p v-if="!entry.texts.length && entry === shown.at(-1)" class="text-sm text-muted">
-          {{ $t('answers.working') }}
-        </p>
+        <template v-if="entry === shown.at(-1)">
+          <!-- As long as the agent works, so that its end (also by Esc) shows here. -->
+          <p v-if="session?.busy" class="flex items-center gap-1.5 text-sm text-muted">
+            <span class="size-3 animate-tick rounded-full border-2 border-working border-t-transparent" aria-hidden="true" />
+            {{ $t('answers.working') }}
+          </p>
+          <p v-else-if="stoppedUnanswered(entry.turn, session?.stopped_early ?? null)" class="flex items-center gap-1.5 text-sm text-highlight-200">
+            <AppIcon name="stop" />{{ $t('answers.stoppedEarly') }}
+          </p>
+        </template>
       </section>
     </div>
     </div>

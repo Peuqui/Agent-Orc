@@ -129,47 +129,59 @@ def end_interrupted_answer(session: AgentSession) -> bool:
     return False
 
 
-def _lines_to_judge(
-    screen: Callable[[], str], scrolled: re.Pattern[str] | None
-) -> list[str] | None:
+def _lines_to_judge(screen: str, scrolled: re.Pattern[str] | None) -> list[str] | None:
     """The lines above the input field, or None where they say nothing about the agent's work:
     a screen without an input field, or one scrolled back, which shows the conversation instead
     of the spinner."""
-    lines = lines_above_input(screen())
+    lines = lines_above_input(screen)
     if lines is None or (scrolled is not None and any(scrolled.search(line) for line in lines)):
         return None
     return lines
+
+
+def _footer_shows_work(screen: str, footer: re.Pattern[str] | None) -> bool:
+    lines = lines_below_input(screen)
+    return footer is not None and lines is not None and any(footer.search(line) for line in lines)
 
 
 def shows_no_work(
     session: AgentSession,
     screen: Callable[[], str],
     working: re.Pattern[str],
+    footer: re.Pattern[str] | None,
     scrolled: re.Pattern[str] | None,
     now: float,
 ) -> list[str] | None:
-    """The lines above the input field of an agent marked busy that shows no work in any of them
-    (None while it does, or cannot tell): the user may have stopped the answer before it began,
-    and Claude took the request back without a trace in the transcript. A finished answer's
-    spinner turns into its summary ("✻ Baked for 9s"), so none stays behind. The screen is looked
-    at only past a short while after the mark (the agent first has to draw its work) and not while
-    it waits for a permission (the caller leaves those out)."""
+    """The lines above the input field of an agent marked busy that shows no work, neither in one
+    of them nor below the field (None while it does, or cannot tell): the user may have stopped
+    the answer before it began, and Claude took the request back without a trace in the
+    transcript. A finished answer's spinner turns into its summary ("✻ Baked for 9s"), so none
+    stays behind. The screen is looked at only past a short while after the mark (the agent first
+    has to draw its work) and not while it waits for a permission (the caller leaves those
+    out)."""
     if _session_activity(session) != BUSY:
         return None
     if now - activity_file(session.id).stat().st_mtime < WORKING_LINE_DELAY_SECONDS:
         return None
-    lines = _lines_to_judge(screen, scrolled)
-    if lines is None or any(working.search(line) for line in lines):
+    shown = screen()
+    lines = _lines_to_judge(shown, scrolled)
+    if _footer_shows_work(shown, footer) or lines is None:
         return None
-    return lines
+    return None if any(working.search(line) for line in lines) else lines
 
 
 def shows_work(
-    screen: Callable[[], str], working: re.Pattern[str], scrolled: re.Pattern[str] | None
+    screen: Callable[[], str],
+    working: re.Pattern[str],
+    footer: re.Pattern[str] | None,
+    scrolled: re.Pattern[str] | None,
 ) -> bool:
-    """Whether the agent's spinner stands above its input field: never while a dialog waits for an
-    answer, which takes the place of both."""
-    lines = _lines_to_judge(screen, scrolled)
+    """Whether the agent shows that it works, by its spinner above the input field or by the line
+    below it: never while a dialog waits for an answer, which takes the place of the field."""
+    shown = screen()
+    if _footer_shows_work(shown, footer):
+        return True
+    lines = _lines_to_judge(shown, scrolled)
     return lines is not None and any(working.search(line) for line in lines)
 
 
@@ -177,10 +189,11 @@ def shows_work_again(
     session: AgentSession,
     screen: Callable[[], str],
     working: re.Pattern[str],
+    footer: re.Pattern[str] | None,
     scrolled: re.Pattern[str] | None,
     now: float,
 ) -> bool:
-    """Whether an agent marked resting shows work above its input field: a turn that no prompt
+    """Whether an agent marked resting shows work: a turn that no prompt
     started (a message that woke it, a background task) runs no UserPromptSubmit hook, and one
     that was taken for stopped (see shows_no_work) goes on. The spinner of an answer that just
     ended may still be on the screen for a moment, hence the same short while after the mark."""
@@ -188,7 +201,7 @@ def shows_work_again(
         return False
     if now - activity_file(session.id).stat().st_mtime < WORKING_LINE_DELAY_SECONDS:
         return False
-    return shows_work(screen, working, scrolled)
+    return shows_work(screen, working, footer, scrolled)
 
 
 def shows_subagents(screen: Callable[[], str], listed: re.Pattern[str]) -> bool | None:

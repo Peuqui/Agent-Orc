@@ -163,6 +163,13 @@ export interface Turn {
   images: number
   texts: AnswerText[]
   interjections: Interjection[]
+  stops: Stop[]
+}
+
+/** The user stopped the answer here (Esc). */
+export interface Stop {
+  id: string
+  time: string
 }
 
 /** What the STT-Suite uses per device: its engine and the model, like "parakeet fp32". */
@@ -281,6 +288,9 @@ export interface AgentSession {
   // Permission requests the terminal waits for: with one, a sent message is its answer (no, and
   // what to do instead); with more, the message field is locked.
   awaiting_answers: number
+  // Seconds since 1970, when the agent last stopped before its answer began: the conversation
+  // holds no trace of that.
+  stopped_early: number | null
   /** The folder's name, with the suffix of a further agent. */
   name: string
   /** The levels its slider offers: the profile's, or those of the chosen model. */

@@ -63,6 +63,14 @@ class Interjection:
 
 
 @dataclass
+class Stop:
+    """The user stopped the answer here (Esc)."""
+
+    id: str
+    time: str
+
+
+@dataclass
 class Turn:
     """One request of the user and what the agent wrote in answer."""
 
@@ -72,6 +80,7 @@ class Turn:
     images: int
     texts: list[AnswerText] = field(default_factory=list)
     interjections: list[Interjection] = field(default_factory=list)
+    stops: list[Stop] = field(default_factory=list)
 
 
 def _entry_text(entry: dict[str, Any]) -> str:
@@ -87,8 +96,15 @@ def _prompt_parts(prompt: str | list[dict[str, Any]]) -> tuple[str, int]:
     return _typed_text("\n\n".join(texts)), sum(block.get("type") == "image" for block in prompt)
 
 
+def _is_stop_mark(entry: dict[str, Any]) -> bool:
+    """Claude's entry for the user's stop: a "user" entry, but nothing the user wrote."""
+    return entry["type"] == "user" and any(
+        text.startswith(INTERRUPT_MARK) for text in message_texts(entry)
+    )
+
+
 def _is_human_message(entry: dict[str, Any]) -> bool:
-    if entry["type"] != "user":
+    if entry["type"] != "user" or _is_stop_mark(entry):
         return False
     content = entry["message"]["content"]
     return bool(_entry_text(entry)) or (isinstance(content, list) and _prompt_parts(content)[1] > 0)
@@ -136,6 +152,9 @@ def read_turns(transcript: Path, limit: int) -> list[Turn]:
             handed = _handed_over(entry)
             if handed is not None and turns:
                 turns[-1].interjections.append(handed)
+        elif _is_stop_mark(entry):
+            if turns:
+                turns[-1].stops.append(Stop(entry["uuid"], entry["timestamp"]))
         elif _is_human_message(entry):
             content = entry["message"]["content"]
             images = _prompt_parts(content)[1] if isinstance(content, list) else 0
@@ -260,10 +279,7 @@ def interrupted_at(transcript: Path) -> str | None:
             or entry.get("type") not in ("user", "assistant")
         ):
             continue
-        stopped = entry["type"] == "user" and any(
-            text.startswith(INTERRUPT_MARK) for text in message_texts(entry)
-        )
-        return str(entry["timestamp"]) if stopped else None
+        return str(entry["timestamp"]) if _is_stop_mark(entry) else None
     return None
 
 
