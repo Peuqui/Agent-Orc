@@ -392,17 +392,32 @@ function onKeydown(event: KeyboardEvent): void {
       </span>
     </span>
     <!-- Grows with its content up to a share of the view (cqh is not zoomed, hence the division), so a long dictation can be read before sending. -->
-    <textarea
-      ref="field"
-      v-model="text"
-      :[MESSAGE_FIELD_ATTRIBUTE]="''"
-      class="input min-h-10 flex-1 resize-none py-2 field-sizing-content"
-      :class="{ 'border-highlight-500': awaiting }"
-      :style="{ maxHeight: `calc(${FIELD_MAX_HEIGHT_PERCENT}cqh / ${zoomFactor})` }"
-      :placeholder="$t(placeholder)"
-      enterkeyhint="send"
-      @keydown="onKeydown"
-    />
+    <div class="relative flex min-w-0 flex-1">
+      <textarea
+        ref="field"
+        v-model="text"
+        :[MESSAGE_FIELD_ATTRIBUTE]="''"
+        class="input min-h-10 w-full resize-none py-2 pr-10 field-sizing-content"
+        :class="{ 'border-highlight-500': awaiting }"
+        :style="{ maxHeight: `calc(${FIELD_MAX_HEIGHT_PERCENT}cqh / ${zoomFactor})` }"
+        :placeholder="$t(placeholder)"
+        enterkeyhint="send"
+        @keydown="onKeydown"
+      />
+      <!-- Only while there is text: empties the field with one tap. The mousedown stays off the button, so the focus (and
+           on a touch screen the keyboard) stays where it was. -->
+      <button
+        v-if="text !== ''"
+        type="button"
+        class="absolute top-0 right-0 flex size-10 items-center justify-center text-2xl text-soft hover:text-on-color"
+        :aria-label="$t('terminal.clearField')"
+        :title="$t('terminal.clearField')"
+        @mousedown.prevent
+        @click="text = ''"
+      >
+        ×
+      </button>
+    </div>
     <button
       type="submit"
       class="btn-primary ml-1.5 size-10 px-0"

@@ -156,6 +156,7 @@
     "undeliveredToField": "Ins Feld",
     "undeliveredDiscard": "Verwerfen",
     "takenBack": "Claude hatte die Nachricht zurückgenommen; sie steht wieder im Nachrichtenfeld.",
+    "clearField": "Feld leeren",
     "back": "Zurück",
     "placeholder": "Nachricht …",
     "answerPlaceholder": "Nein, mach stattdessen …",

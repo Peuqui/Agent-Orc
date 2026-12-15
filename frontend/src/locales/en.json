@@ -156,6 +156,7 @@
     "undeliveredToField": "Into the field",
     "undeliveredDiscard": "Discard",
     "takenBack": "Claude had taken the message back; it is in the message field again.",
+    "clearField": "Clear field",
     "back": "Back",
     "placeholder": "Message …",
     "answerPlaceholder": "No, do this instead …",
