@@ -80,7 +80,7 @@ from agent_orc.backends import (
     resolve_key,
     served_catalog,
 )
-from agent_orc.cache import CacheState, cache_state, last_answer
+from agent_orc.cache import CacheState, cache_state, compacted_since_answer, last_answer
 from agent_orc.card_gate import TurnedAway, create_gate_server
 from agent_orc.catalog import (
     CatalogBackend,
@@ -1365,15 +1365,30 @@ def create_app(
         transcript = session_transcript(session)
         return [] if transcript is None else waiting_messages(transcript)
 
+    def local_model_command(session: AgentSession) -> list[str] | None:
+        """The command that tells how long the server keeps the agent's local model loaded; None
+        where the agent has a prompt cache instead."""
+        profile = config.agents.get(session.profile)
+        if profile is not None and profile.model_ttl_command and session.chosen_model:
+            return model_command(profile.model_ttl_command, session.chosen_model)
+        return None
+
     def agent_cache(session: AgentSession) -> CacheState | None:
         transcript = session_transcript(session)
         if transcript is None:
             return None
-        profile = config.agents.get(session.profile)
-        if profile is not None and profile.model_ttl_command and session.chosen_model:
-            command = model_command(profile.model_ttl_command, session.chosen_model)
+        command = local_model_command(session)
+        if command is not None:
             return model_cache(command, transcript)
         return cache_state(transcript)
+
+    def context_uncached(session: AgentSession) -> bool:
+        """The context was compacted since the agent's last answer, so its prompt cache holds
+        nothing of it. A local model stays loaded through a compaction: nothing to write."""
+        transcript = session_transcript(session)
+        if transcript is None or local_model_command(session) is not None:
+            return False
+        return compacted_since_answer(transcript)
 
     def can_take_handover(session: AgentSession) -> bool:
         """Typing reaches the agent's input, not a prompt that waits for an answer (the text
@@ -1544,7 +1559,12 @@ def create_app(
                 continue
             pings = progress.pings if progress else 0
             if session.id in keep_warm_enabled and keepwarm.due(
-                keep_warm, agent_cache(session), clock(), pings, max_pings
+                keep_warm,
+                agent_cache(session),
+                clock(),
+                pings,
+                max_pings,
+                uncached=context_uncached(session),
             ):
                 type_line(session.id, keep_warm.prompt)
                 keep_warm_progress[session.id] = keepwarm.KeepWarmProgress.typed(pings + 1)

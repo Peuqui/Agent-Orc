@@ -2,7 +2,7 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
-from agent_orc.cache import CacheState, cache_state, last_answer
+from agent_orc.cache import CacheState, cache_state, compacted_since_answer, last_answer
 
 ONE_HOUR = {"ephemeral_1h_input_tokens": 724, "ephemeral_5m_input_tokens": 0}
 FIVE_MINUTES = {"ephemeral_1h_input_tokens": 0, "ephemeral_5m_input_tokens": 300}
@@ -66,3 +66,35 @@ def test_the_last_answer_is_told_without_anything_written_to_a_cache(tmp_path: P
     # Also where an answer wrote to the cache: the newest one counts, not the one that wrote.
     both = write(tmp_path / "c.jsonl", [answer(1000.0, ONE_HOUR), answer(1500.0, NOTHING_WRITTEN)])
     assert last_answer(both) == 1500.0
+
+
+def boundary(at: float) -> dict[str, object]:
+    stamp = datetime.fromtimestamp(at, UTC).isoformat().replace("+00:00", "Z")
+    return {"type": "system", "subtype": "compact_boundary", "timestamp": stamp}
+
+
+def test_a_compaction_after_the_last_answer_leaves_the_new_context_uncached(
+    tmp_path: Path,
+) -> None:
+    # What Claude wrote on 16.12.: the answer, then the boundary and the summary, no answer after.
+    entries: list[dict[str, object]] = [
+        answer(1000.0, ONE_HOUR),
+        boundary(2000.0),
+        {"type": "user", "message": {"content": "This session is being continued"}},
+        {"type": "system", "subtype": "informational"},
+    ]
+    transcript = write(tmp_path / "a.jsonl", entries)
+    assert compacted_since_answer(transcript)
+    # The old window is still told (the page shows the cache cold since then).
+    assert cache_state(transcript) == CacheState(last_request=1000.0, window_seconds=3600)
+    assert last_answer(transcript) == 1000.0
+
+
+def test_an_answer_after_the_compaction_caches_the_new_context(tmp_path: Path) -> None:
+    transcript = write(
+        tmp_path / "a.jsonl", [answer(1000.0, ONE_HOUR), boundary(2000.0), answer(2100.0, ONE_HOUR)]
+    )
+    assert not compacted_since_answer(transcript)
+    # An automatic compaction in the middle of a turn is followed by the turn's answers too.
+    plain = write(tmp_path / "b.jsonl", [answer(1000.0, ONE_HOUR)])
+    assert not compacted_since_answer(plain)
