@@ -11,6 +11,7 @@ import KeysEditor from './KeysEditor.vue'
 import PushSettings from './PushSettings.vue'
 import SpeechSettings from './SpeechSettings.vue'
 import TtsSettingsDialog from './TtsSettingsDialog.vue'
+import { appVersion } from '../api'
 import { reloadToNewVersion } from '../update'
 import { LOCALES, setLocale } from '../i18n'
 import DictationSettings from './settings/DictationSettings.vue'
@@ -99,6 +100,8 @@ function openTts(): void {
       <button class="btn-secondary btn-small mx-2 mt-2 justify-center" :title="$t('settings.reloadHint')" @click="reloadToNewVersion">
         {{ $t('settings.reload') }}
       </button>
+      <!-- Always shown as text: there is no mouse-over on a phone. -->
+      <p v-if="appVersion" class="px-2 pt-2 text-center text-xs text-dim">{{ $t('settings.version', { version: appVersion }) }}</p>
     </div>
     <template #extra>
       <BaseDialog v-if="section" :near="near" :title="$t(`settings.sections.${section}`)" @close="section = null">

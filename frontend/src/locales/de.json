@@ -295,6 +295,7 @@
   },
   "settings": {
     "title": "Einstellungen",
+    "version": "Agent-Orc {version}",
     "baseDir": "Startverzeichnis von {machine}",
     "baseDirHint": "Hier beginnen Dateien und neue Agenten; nur Ordner im Home-Verzeichnis.",
     "baseDirSaved": "Startverzeichnis geändert.",

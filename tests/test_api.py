@@ -27,6 +27,7 @@ from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketTestSession
 from starlette.websockets import WebSocketDisconnect
 
+from agent_orc import __version__
 from agent_orc.api import BUILD_ID_FILE, BUILD_ID_HEADER, LEVELS_CACHE_SECONDS, create_app
 from agent_orc.approvals import Decision, close_request, open_request, wait_for_decision
 from agent_orc.auth import new_credentials
@@ -263,7 +264,7 @@ def test_login_cookie_is_http_only_and_strict(anonymous: TestClient) -> None:
     cookie = response.headers["set-cookie"].lower()
     assert "httponly" in cookie
     assert "samesite=strict" in cookie
-    assert anonymous.get("/api/me").json() == {"authenticated": True}
+    assert anonymous.get("/api/me").json() == {"authenticated": True, "version": __version__}
 
 
 def test_logout(client: TestClient) -> None:
@@ -750,7 +751,7 @@ def trusted(config: Config, home: Path, clock: FakeClock) -> TestClient:
 
 
 def test_on_a_socket_nothing_asks_for_a_login(trusted: TestClient, home: Path) -> None:
-    assert trusted.get("/api/me").json() == {"authenticated": True}
+    assert trusted.get("/api/me").json() == {"authenticated": True, "version": __version__}
     assert trusted.get("/api/sessions").status_code == 200
     assert trusted.post("/api/login", json={"password": "x"}).status_code == 404
     # Unlocking the files outside the project folder needs no password either.
@@ -3810,7 +3811,8 @@ def test_wake_needs_the_login(mini: TestClient, udp: SentPackets) -> None:
 
 
 def test_another_machines_app_is_handed_on_through_this_ones_login(mini: TestClient) -> None:
-    assert mini.get("/hosts/Aragon/api/me").json() == {"authenticated": True}
+    me = mini.get("/hosts/Aragon/api/me").json()
+    assert me == {"authenticated": True, "version": __version__}
     assert mini.get("/hosts/Aragon/api/agents").json()[0]["name"] == "sleeper"
     mini.cookies.clear()
     assert mini.get("/hosts/Aragon/api/me").status_code == 401

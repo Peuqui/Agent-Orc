@@ -46,8 +46,8 @@ from pydantic import BaseModel, Field, ValidationError
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from agent_orc import __version__, files, keepwarm, peers, speech_service
 from agent_orc import announce as announcing
-from agent_orc import files, keepwarm, peers, speech_service
 from agent_orc.answers import (
     UNRECORDED_PREFIXES,
     Interjection,
@@ -2026,8 +2026,8 @@ def create_app(
     authenticated = [Depends(require_login)]
 
     @app.get("/api/me", dependencies=authenticated)
-    def me() -> dict[str, bool]:
-        return {"authenticated": True}
+    def me() -> dict[str, bool | str]:
+        return {"authenticated": True, "version": __version__}
 
     @app.get("/api/scope", dependencies=authenticated)
     def get_scope() -> dict[str, Any]:

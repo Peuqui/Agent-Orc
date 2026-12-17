@@ -489,6 +489,9 @@ export class ApiError extends Error {
 /** null until the first request tells whether the login cookie is valid. */
 export const authenticated = ref<boolean | null>(null)
 
+/** The version of the server this page talks to (pyproject.toml's, via /api/me); null until known. */
+export const appVersion = ref<string | null>(null)
+
 /** The server runs a different build than this page: it needs a reload. */
 export const newVersion = ref(false)
 
@@ -700,7 +703,7 @@ function createApi(host?: string | null) {
     // The login is this machine's own app's, the only one there is.
     login: (password: string) => request<void>('POST', 'login', { body: { password }, fromRoot: true }),
     logout: () => request<void>('POST', 'logout', { fromRoot: true }),
-    me: () => request<{ authenticated: boolean }>('GET', 'me', { fromRoot: true }),
+    me: () => request<{ authenticated: boolean; version: string }>('GET', 'me', { fromRoot: true }),
 
     scope: () => request<ScopeState>('GET', 'scope'),
     unlock: (password: string) => request<ScopeState>('POST', 'scope/unlock', { body: { password } }),

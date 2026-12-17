@@ -18,6 +18,7 @@ from typing import Any
 import uvicorn
 from pydantic import ValidationError
 
+from agent_orc import __version__
 from agent_orc.announce import announce
 from agent_orc.answers import read_turns, request_queued
 from agent_orc.api import create_app
@@ -128,6 +129,7 @@ def serve() -> None:
     if not (static_dir / "index.html").is_file():
         sys.exit(f"Frontend not built: no index.html in {static_dir} (run: npm run build)")
     log_from_info()
+    logging.getLogger(__name__).info("Agent-Orc %s", __version__)
     app = create_app(config, credentials, static_dir=static_dir)
     # The standard asyncio loop, not uvloop: uvloop runs preexec_fn before setsid(), which
     # breaks claiming the terminal PTY (see terminal.py); the tests also run on asyncio.
@@ -372,6 +374,7 @@ def main() -> None:
         run_backend(sys.argv[2:])
         return
     parser = argparse.ArgumentParser(prog="agent-orc", description="Agent orchestrator")
+    parser.add_argument("--version", action="version", version=f"agent-orc {__version__}")
     subcommands = parser.add_subparsers(dest="command", required=True)
     for name, (_, help_text) in COMMANDS.items():
         subcommands.add_parser(name, help=help_text)

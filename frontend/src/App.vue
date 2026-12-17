@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ApiError, NETWORK_ERROR, api, authenticated } from './api'
+import { ApiError, NETWORK_ERROR, api, appVersion, authenticated } from './api'
 import AppHeader from './components/AppHeader.vue'
 import ApprovalBanner from './components/ApprovalBanner.vue'
 import BottomNav from './components/BottomNav.vue'
@@ -43,7 +43,7 @@ const unreachable = ref(false)
 async function checkLogin(): Promise<void> {
   unreachable.value = false
   try {
-    await api.me()
+    appVersion.value = (await api.me()).version
     authenticated.value = true
   } catch (error) {
     if (error instanceof ApiError && error.code === NETWORK_ERROR) unreachable.value = true
