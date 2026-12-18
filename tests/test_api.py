@@ -29,7 +29,13 @@ from starlette.websockets import WebSocketDisconnect
 
 from agent_orc import __version__
 from agent_orc.api import BUILD_ID_FILE, BUILD_ID_HEADER, LEVELS_CACHE_SECONDS, create_app
-from agent_orc.approvals import Decision, close_request, open_request, wait_for_decision
+from agent_orc.approvals import (
+    Decision,
+    close_request,
+    open_request,
+    open_requests,
+    wait_for_decision,
+)
 from agent_orc.auth import new_credentials
 from agent_orc.catalog import CatalogBackend, CatalogError, read_catalog
 from agent_orc.config import (
@@ -4423,6 +4429,21 @@ def test_a_message_while_a_request_waits_is_its_answer(client: TestClient, home:
     close_request(request.id)
     assert client.post(url, json={"text": "danke"}).status_code == 204
     assert wait_for_text(client, session_id, "danke")
+
+
+def test_a_message_is_not_the_answer_to_a_subagents_request(
+    client: TestClient, home: Path
+) -> None:
+    session_id = start_shell(client, home / "projects" / "a")
+    assert wait_for_text(client, session_id, "READY")
+    request = open_request(session_id, {**PUSH_HOOK, "agent_id": "a993"})
+    listed = client.get("/api/sessions").json()[0]
+    assert [entry["id"] for entry in listed["approvals"]] == [request.id]
+    assert listed["awaiting_answers"] == 0
+    url = f"/api/sessions/{session_id}/message"
+    assert client.post(url, json={"text": "weiter"}).status_code == 204
+    assert wait_for_text(client, session_id, "weiter")
+    assert [entry.id for entry in open_requests()] == [request.id]
 
 
 def test_commands_and_several_requests_are_refused(client: TestClient, home: Path) -> None:

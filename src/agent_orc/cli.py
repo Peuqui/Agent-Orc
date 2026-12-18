@@ -25,7 +25,7 @@ from agent_orc.api import create_app
 from agent_orc.approvals import (
     close_answered,
     close_request,
-    close_session_requests,
+    close_turn_requests,
     hook_answer,
     open_request,
     wait_for_decision,
@@ -160,7 +160,7 @@ def agent_busy() -> None:
     """Hook command (Claude: UserPromptSubmit): the agent starts working."""
     session_id = os.environ[SESSION_ENV]
     store_activity(session_id, busy=True)
-    close_session_requests(session_id)
+    close_turn_requests(session_id)
 
 
 def agent_free_cards() -> None:
@@ -203,7 +203,7 @@ def agent_idle() -> None:
     # Something queued during the answer starts the next one right away: the agent works on.
     if not request_queued(Path(hook["transcript_path"])):
         store_activity(session_id, busy=False)
-    close_session_requests(session_id)
+    close_turn_requests(session_id)
     # Absent when the answer ended without text (e.g. interrupted).
     answer = hook.get("last_assistant_message") or ""
     _notify("done", answer)
@@ -217,7 +217,7 @@ def agent_limited() -> None:
     session_id = os.environ[SESSION_ENV]
     # StopFailure comes instead of Stop: the agent no longer works.
     store_activity(session_id, busy=False)
-    close_session_requests(session_id)
+    close_turn_requests(session_id)
     mark_limited(session_id)
     _notify("limited", hook.get("last_assistant_message") or "")
 
@@ -236,11 +236,15 @@ def agent_permission() -> None:
     # Claude ends the hook when the user answers in the terminal; the request goes along.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
+        # A subagent's request shows no dialog, so Claude sends no notification for it.
+        if request.agent is not None:
+            _notify("waiting", f"{request.tool}: {request.subject}")
         decision = wait_for_decision(request.id)
     finally:
         close_request(request.id)
-    # Claude runs no Stop hook when a denial stops it (seen with Claude Code 2.1.311).
-    if decision.stops:
+    # Claude runs no Stop hook when a denial stops it (seen with Claude Code 2.1.311). A stopped
+    # subagent says nothing about the main agent.
+    if decision.stops and request.agent is None:
         store_activity(session_id, busy=False)
     print(json.dumps(hook_answer(decision, hook["tool_input"])))
 

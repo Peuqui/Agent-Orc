@@ -965,9 +965,10 @@ def create_app(
         session: AgentSession, requests: list[ApprovalRequest]
     ) -> list[ApprovalRequest]:
         """The agent's permission requests that hold up its terminal: a line typed there answers
-        the dialog (a "1" says yes). None while the agent shows its spinner: after a yes given in
+        the dialog (a "1" says yes). A subagent's shows no dialog while its hook waits (see
+        approvals.py). None while the agent shows its spinner: after a yes given in
         the terminal the hook waits on while the approved tool runs."""
-        own = [r for r in requests if r.session == session.id]
+        own = [r for r in requests if r.session == session.id and r.agent is None]
         profile = config.agents.get(session.profile)
         if not own or profile is None or profile.working_line is None:
             return own
@@ -982,10 +983,15 @@ def create_app(
         session = sessions.by_id(session_id) if requests else None
         return session is not None and bool(blocking_requests(session, requests))
 
+    def has_open_request(session_id: str) -> bool:
+        """Any question of the agent or of one of its subagents is open: nothing that would
+        start a turn or end the conversation on its own goes in."""
+        return any(request.session == session_id for request in open_requests())
+
     def must_wait(session: AgentSession) -> bool:
-        """Whether a text for later has to wait: the agent works, or waits for an answer (it may
-        rest while a subagent's request is open)."""
-        return session_busy(session) or awaits_answer(session.id)
+        """Whether a text for later has to wait: the agent works (also while one of its subagents
+        does), or a question of it or of a subagent is open."""
+        return session_busy(session) or has_open_request(session.id)
 
     def type_line(session_id: str, line: str) -> None:
         """Every line the server types into an agent goes through here: never into a permission
@@ -1396,7 +1402,7 @@ def create_app(
         plan approval come as permission requests too (AskUserQuestion, ExitPlanMode; seen with
         Claude Code 2.1.308)."""
         running = session.running and not session_compacting(session)
-        return running and not awaits_answer(session.id)
+        return running and not has_open_request(session.id)
 
     def check_handovers() -> None:
         auto = read_handover_switches().auto
@@ -2767,7 +2773,8 @@ def create_app(
         command = context_commands(config.agents[session.profile])[action]
         if command is None:
             raise ContextCommandNotConfiguredError(action)
-        if awaits_answer(session_id):
+        # /clear would end a subagent that waits for its answer.
+        if has_open_request(session_id):
             raise AwaitingAnswerError(session_id)
         if not session.running or session_busy(session):
             raise AgentBusyError(session_id)

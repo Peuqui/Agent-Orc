@@ -10,6 +10,11 @@ the tool ran, failed or was denied (matched by tool and input, as the permission
 tool use id), or the agent's turn ended, after which nothing can wait any more. A request whose
 hook is gone (killed) is ignored.
 
+A background subagent's request outlives the main agent's turns: Claude shows its dialog only
+once the hook has returned (seen with Claude Code 2.1.352), so the web app is the one place to
+answer it, and ending the hook early would bring up the dialog where the chat view does not show
+it. Its tool call closes it, or Claude ends the hook when the subagent is stopped.
+
 While a request holds up the terminal, the server types nothing into it: the text and its Enter
 would answer the dialog. A message sent then is the answer itself (api.py).
 
@@ -68,6 +73,8 @@ class ApprovalRequest:
     suggestions: list[dict[str, Any]] = field(default_factory=list)
     # The plan in Markdown, for a plan approval.
     plan: str | None = None
+    # Claude's id of the subagent that asks; None for the main agent.
+    agent: str | None = None
 
 
 @dataclass(frozen=True)
@@ -123,6 +130,7 @@ def open_request(session: str, hook: dict[str, Any]) -> ApprovalRequest:
         call=call_key(hook["tool_name"], tool_input),
         suggestions=hook.get("permission_suggestions") or [],
         plan=tool_input["plan"] if hook["tool_name"] == PLAN_APPROVAL_TOOL else None,
+        agent=hook.get("agent_id"),
     )
     write_atomically(_request_file(request.id), json.dumps(asdict(request)))
     return request
@@ -253,8 +261,9 @@ def close_answered(session: str, tool: str, tool_input: dict[str, Any]) -> None:
             _end_hook(request)
 
 
-def close_session_requests(session: str) -> None:
-    """The agent's turn ended or a new one began: none of its questions is open any more."""
+def close_turn_requests(session: str) -> None:
+    """The main agent's turn ended or a new one began: none of its own questions is open any
+    more. Those of its subagents go on."""
     for request in open_requests():
-        if request.session == session:
+        if request.session == session and request.agent is None:
             _end_hook(request)

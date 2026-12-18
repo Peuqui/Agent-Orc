@@ -15,7 +15,7 @@ from agent_orc.approvals import (
     InvalidAnswerError,
     approvals_dir,
     close_request,
-    close_session_requests,
+    close_turn_requests,
     decide,
     hook_answer,
     open_request,
@@ -240,12 +240,20 @@ def test_request_answered_in_the_terminal_leaves_once_its_tool_ran(state: Path) 
     assert list(approvals_dir().iterdir()) == []
 
 
+def test_a_subagents_request_outlives_the_main_agents_turn(state: Path) -> None:
+    own = open_request("garden-1", HOOK_INPUT)
+    of_subagent = open_request("garden-1", {**HOOK_INPUT, "agent_id": "a993"})
+    close_turn_requests("garden-1")
+    assert [request.id for request in open_requests()] == [of_subagent.id]
+    assert own.agent is None and of_subagent.agent == "a993"
+
+
 def test_requests_leave_when_the_agents_turn_ends(state: Path) -> None:
     hook = start_hook(state)
     other = open_request("other-agent", HOOK_INPUT)
-    close_session_requests("garden-1")
+    close_turn_requests("garden-1")
     assert hook.wait(timeout=10) == 0
     # Its request carries this test's pid, which runs no hook: only the file goes.
     assert [request.session for request in open_requests()] == ["other-agent"]
-    close_session_requests(other.session)
+    close_turn_requests(other.session)
     assert open_requests() == []

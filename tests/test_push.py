@@ -8,6 +8,7 @@ import pytest
 import yaml
 
 from agent_orc import cli
+from agent_orc.approvals import Decision
 from agent_orc.config import PushConfig, default_config_text
 from agent_orc.context import BUSY, IDLE, activity_file, store_activity
 from agent_orc.push import (
@@ -135,6 +136,30 @@ def test_hooks_store_the_activity_and_notify(
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(stop)))
     cli.agent_idle()
     assert activity_file(garden).read_text() == BUSY
+
+
+def test_a_subagents_request_notifies_by_itself(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    push_service: FakePushService,
+    socket_name: str,
+) -> None:
+    # Claude sends no Notification for it: it shows no dialog while the hook waits.
+    hook_config(tmp_path, monkeypatch, socket_name)
+    garden = start_agent(socket_name, tmp_path / "w" / "garden-planner")
+    monkeypatch.setenv(SESSION_ENV, garden)
+    monkeypatch.setattr("agent_orc.cli.wait_for_decision", lambda _: Decision(allow=True))
+    phone = Device(f"{push_service.url}/phone")
+    add_subscription(phone.subscription)
+    request = {"tool_name": "Bash", "tool_input": {"command": "rm -f old.log"}}
+    for hook in ({**request, "agent_id": "a993"}, request):
+        monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(hook)))
+        cli.agent_permission()
+
+    [(_, _, body)] = push_service.received
+    assert phone.decrypt(body) == agent_message(
+        "waiting", garden, "garden-planner", "Bash: rm -f old.log"
+    )
 
 
 @pytest.mark.parametrize(("suffix", "name"), [(None, "garden-planner"), ("2", "garden-planner-2")])

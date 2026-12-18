@@ -63,7 +63,10 @@ einen SSH-Tunnel ([Mehrere Rechner](#mehrere-rechner)).
   Anfrage offen ist, ist eine an den Agenten gesendete Nachricht die Ablehnung mit diesem Hinweis,
   und nichts wird ins Terminal getippt: Text samt Enter würden die Anfrage beantworten. Rundrufe,
   geplante Prompts und in einen Echo Gesprochenes warten, bis sie beantwortet ist; Befehle und
-  eine Nachricht bei mehreren offenen Anfragen werden abgewiesen.
+  eine Nachricht bei mehreren offenen Anfragen werden abgewiesen. Anfragen eines Subagenten im
+  Hintergrund bleiben offen, auch wenn der Hauptagent seine Antwort beendet; Claude Code zeigt für
+  sie im Terminal keinen Dialog, beantwortet werden sie auf der Karte. Eine Nachricht geht dann wie
+  sonst an den Hauptagenten.
 - Backends: `agent-orc backend` startet Claude Code mit lokalen Modellen (z. B. vLLM oder
   llama-swap) oder bei anderen Anbietern (z. B. Qwen bei Alibabas DashScope). Der Startdialog
   bietet dann die Modelle und ihre Denkstufen an, mit einem Hinweis je Modell (etwa wie lange es
