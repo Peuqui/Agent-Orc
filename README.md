@@ -44,6 +44,10 @@ that run Agent-Orc can be shown in the same app, through an SSH tunnel ([Several
   local model on a llama-swap (see “Other backends”) the window is the model's `ttl` there: the
   model is unloaded when it ends, and the next message loads it again (a few minutes). The request
   keeps the model loaded, so it goes on holding the graphics cards for other programs.
+- When another dialog waits in the terminal (a menu, a question, an offer of Claude Code), the card
+  shows it as it stands there, with the keys ↑ ↓ ⏎ Esc, in every view. It is told by the line of key
+  hints at its foot (`dialog_footer` in the profile), so one a later version brings is found, too.
+  While it is open, Agent-Orc types nothing into the agent; after 30 s your devices are notified.
 - Notifications on your phone or desktop when an agent is done or waits for a permission or an
   answer (Web Push, switched on per device); tapping one opens the agent.
 - The permission mode an agent starts in, per project (ask, edit, auto, plan; auto by default).

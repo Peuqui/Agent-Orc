@@ -4615,3 +4615,26 @@ def test_a_broadcast_and_a_due_prompt_wait_for_the_answer(
         assert not typed(client, session_id, "alle hoch")
         close_request(request.id)
         assert wait_for_text(client, session_id, "alle hoch")
+
+
+def test_nothing_is_typed_into_a_dialog_and_its_keys_are_pressed(
+    config: Config, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shell = config.agents["shell"]
+    config.agents["shell"] = shell.model_copy(update={"dialog_footer": re.compile("esc to close$")})
+    monkeypatch.setattr("agent_orc.api.AGENT_CHECK_SECONDS", 0.05)
+    with TestClient(create_app(config, new_credentials(PASSWORD), static_dir=None)) as client:
+        client.post("/api/login", json={"password": PASSWORD})
+        session_id = start_shell(client, home / "projects" / "a")
+        assert wait_for_text(client, session_id, "READY")
+        url = f"/api/sessions/{session_id}"
+        assert client.post(f"{url}/dialog-key", json={"key": "enter"}).status_code == 409
+        assert client.post(f"{url}/message", json={"text": "esc to close"}).status_code == 204
+        deadline = time.monotonic() + 5
+        while client.get("/api/sessions").json()[0]["dialog"] is None:
+            assert time.monotonic() < deadline
+            time.sleep(0.05)
+        assert "esc to close" in client.get("/api/sessions").json()[0]["dialog"]["text"]
+        refused = client.post(f"{url}/message", json={"text": "hello"})
+        assert (refused.status_code, refused.json()["error"]) == (409, "AwaitingAnswerError")
+        assert client.post(f"{url}/dialog-key", json={"key": "enter"}).status_code == 204

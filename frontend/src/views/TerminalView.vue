@@ -659,6 +659,7 @@ onBeforeUnmount(() => {
       <ApprovalRequests
         v-if="session"
         :session="session"
+        :in-terminal="!answersShown"
         @leave="focusInput"
         class="absolute bottom-3 left-3 z-20 max-h-[60%] overflow-y-auto rounded-lg bg-page shadow-xl"
         :style="{ right: `calc(var(--spacing) * 3 + ${JOG_TRACK_WIDTH_PX}px)` }"

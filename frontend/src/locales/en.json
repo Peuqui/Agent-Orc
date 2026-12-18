@@ -197,7 +197,8 @@
     "lostUnnamed": "No connection to the server. Agent-Orc keeps trying …"
   },
   "errors": {
-    "AwaitingAnswerError": "A permission request is open: answer it on the card first.",
+    "AwaitingAnswerError": "A request or dialog is open: answer it on the card first.",
+    "DialogClosedError": "The dialog is no longer open.",
     "TakenBackError": "Claude had taken your previous message back. It is now in the field too: check and send again.",
     "NetworkError": "Server not reachable.",
     "OutsideScopeError": "This location is outside the allowed area.",
@@ -580,6 +581,14 @@
       "active": "holds",
       "ending": "ending"
     }
+  },
+  "dialog": {
+    "title": "A dialog waits in the terminal",
+    "hint": "While it is open, Agent-Orc types nothing into the agent.",
+    "up": "Up",
+    "down": "Down",
+    "enter": "Confirm",
+    "escape": "Cancel"
   },
   "approval": {
     "fieldAnswers": "Text from the field below goes to Claude as “no, do this instead” too.",

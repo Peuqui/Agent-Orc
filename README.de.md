@@ -51,6 +51,11 @@ einen SSH-Tunnel ([Mehrere Rechner](#mehrere-rechner)).
   Fenster dessen `ttl`: am Ende wird das Modell entladen, und die nächste Nachricht lädt es neu (einige
   Minuten). Die Bitte hält das Modell geladen, es belegt also weiter die Grafikkarten für andere
   Programme.
+- Wartet im Terminal ein anderer Dialog (ein Menü, eine Frage, ein Angebot von Claude Code), zeigt
+  ihn die Karte so, wie er dort steht, mit den Tasten ↑ ↓ ⏎ Esc, in jeder Ansicht. Erkannt wird er an
+  der Zeile mit den Tastenhinweisen an seinem Fuß (`dialog_footer` im Profil), also auch ein Dialog,
+  den erst eine spätere Version bringt. Solange er offen ist, tippt Agent-Orc nichts in den Agenten;
+  nach 30 s kommt eine Benachrichtigung.
 - Benachrichtigungen aufs Handy oder den Rechner, wenn ein Agent fertig ist oder auf eine
   Freigabe oder Antwort wartet (Web Push, pro Gerät einschaltbar); Antippen öffnet den Agenten.
 - Der Freigabe-Modus, in dem ein Agent startet, pro Projekt (Fragen, Bearbeiten, Auto, Planen;

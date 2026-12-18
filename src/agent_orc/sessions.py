@@ -21,6 +21,7 @@ from agent_orc.config import (
     AgentProfile,
     TerminalConfig,
 )
+from agent_orc.dialogs import dialog_on_screen
 from agent_orc.effort import agent_settings_file
 from agent_orc.history import has_conversation
 
@@ -539,7 +540,11 @@ class SessionManager:
         profile = self._agents.get(session.profile)
         if profile is None or profile.exit_command is None or not session.running:
             return
-        if any(request.session == session.id for request in open_requests()):
+        asks = any(request.session == session.id for request in open_requests()) or (
+            profile.dialog_footer is not None
+            and dialog_on_screen(self.text(session.id, 0), profile.dialog_footer) is not None
+        )
+        if asks:
             # The Enter after the command would answer an open dialog with yes (a stop ran the
             # command it asked about): Esc says no first.
             self.press_escape(session.id)

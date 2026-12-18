@@ -197,7 +197,8 @@
     "lostUnnamed": "Keine Verbindung zum Server. Agent-Orc versucht es weiter …"
   },
   "errors": {
-    "AwaitingAnswerError": "Eine Rückfrage ist offen: Beantworte sie zuerst an der Karte.",
+    "AwaitingAnswerError": "Eine Rückfrage oder ein Dialog ist offen: Beantworte das zuerst an der Karte.",
+    "DialogClosedError": "Der Dialog ist nicht mehr offen.",
     "TakenBackError": "Claude hatte deine vorige Nachricht zurückgenommen. Sie steht jetzt mit im Feld – prüfen und erneut senden.",
     "NetworkError": "Server nicht erreichbar.",
     "OutsideScopeError": "Dieser Ort liegt außerhalb des freigegebenen Bereichs.",
@@ -580,6 +581,14 @@
       "active": "hält",
       "ending": "endet"
     }
+  },
+  "dialog": {
+    "title": "Im Terminal wartet ein Dialog",
+    "hint": "Solange er offen ist, tippt Agent-Orc nichts in den Agenten.",
+    "up": "Nach oben",
+    "down": "Nach unten",
+    "enter": "Bestätigen",
+    "escape": "Abbrechen"
   },
   "approval": {
     "fieldAnswers": "Auch Text aus dem Feld darunter geht als „Nein, mach stattdessen das“ an Claude.",

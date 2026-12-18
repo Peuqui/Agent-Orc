@@ -32,10 +32,14 @@ const agentPage = (id: string): string => `/terminal/${encodeURIComponent(id)}`
 const inView = (id: string): boolean =>
   (props.host === currentHost && route.path === agentPage(id)) || isShownAgent(props.host, id)
 const waiting = computed(() =>
-  sessions.value.filter((session) => session.approvals.length > 0 && !inView(session.id)),
+  sessions.value.filter((session) => (session.approvals.length > 0 || session.dialog !== null) && !inView(session.id)),
 )
 
-const approvalIds = (session: AgentSession): string[] => session.approvals.map((approval) => approval.id)
+// What waits at an agent: its requests and a dialog, each by its id (for folding).
+const approvalIds = (session: AgentSession): string[] => [
+  ...session.approvals.map((approval) => approval.id),
+  ...(session.dialog ? [session.dialog.id] : []),
+]
 const open = computed(() => waiting.value.filter((session) => !isFolded(approvalIds(session))))
 
 const hostKey = props.host ?? ''

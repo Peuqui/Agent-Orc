@@ -507,6 +507,9 @@ class AgentProfile(StrictModel):
     # work goes on after the agent's answer ended and runs no hook of the agent's when it is
     # stopped, so the screen is what tells; the card then shows the agent as working on.
     subagents_line: re.Pattern[str] | None = None
+    # The key hints at the foot of a dialog that waits in the terminal (see dialogs.py): nothing
+    # is typed into one, and the web app shows it with keys to answer it.
+    dialog_footer: re.Pattern[str] | None = None
     # Prints the models to choose from at start, one per line; the choice fills {model}. A tab
     # may follow the name, then a note shown beside it; the note `free_until=<YYYY-MM-DD>` is the
     # last day the model is free, which the interface words in its own language.

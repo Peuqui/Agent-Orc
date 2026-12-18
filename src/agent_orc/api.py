@@ -15,7 +15,7 @@ import time
 import uuid
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from os import PathLike
 from pathlib import Path
@@ -123,6 +123,7 @@ from agent_orc.context import (
     transcript_version,
 )
 from agent_orc.delivery import DeliveryWatch
+from agent_orc.dialogs import dialog_on_screen
 from agent_orc.dictation import (
     Device,
     DictationServiceError,
@@ -417,6 +418,9 @@ AGENT_CHECK_SECONDS = 2
 # (see context.shows_no_work, shows_work_again); also the looks that find no subagents listed
 # before they count as gone (see context.subagents_after_look).
 WORK_CHANGE_LOOKS = 3
+# How long a dialog waits in a terminal before the user's devices hear of it: one the user opened
+# there is closed by then.
+DIALOG_NOTIFY_SECONDS = 30
 # How much of the screen above the input field goes to the log when an agent is let rest so.
 SCREEN_LOG_CHARS = 1500
 # How often the server looks at the permission requests the hooks write.
@@ -447,6 +451,20 @@ class InvalidProfileChangeError(ValueError):
 
 class AgentBusyError(RuntimeError):
     """The agent is working on an answer; typing into it now would mix with its work."""
+
+
+class DialogClosedError(RuntimeError):
+    """A key for a dialog the terminal no longer shows."""
+
+
+@dataclass
+class OpenDialog:
+    """A dialog seen waiting in an agent's terminal, from when it showed until it is gone."""
+
+    id: str
+    text: str
+    since: float
+    told: bool = False
 
 
 class AwaitingAnswerError(RuntimeError):
@@ -495,6 +513,7 @@ ERROR_STATUS: dict[type[Exception], int] = {
     FolderBusyError: status.HTTP_409_CONFLICT,
     AgentBusyError: status.HTTP_409_CONFLICT,
     AwaitingAnswerError: status.HTTP_409_CONFLICT,
+    DialogClosedError: status.HTTP_409_CONFLICT,
     TakenBackError: status.HTTP_409_CONFLICT,
     ContextCommandNotConfiguredError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     ProfileCommandError: status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -700,6 +719,14 @@ class KeepWarmRequest(BaseModel):
 
 class AnswersModeRequest(BaseModel):
     all_texts: bool
+
+
+# The keys a dialog is answered with, by their tmux names.
+DIALOG_KEYS = {"up": "Up", "down": "Down", "enter": "Enter", "escape": "Escape"}
+
+
+class DialogKeyRequest(BaseModel):
+    key: Literal["up", "down", "enter", "escape"]
 
 
 class ApprovalDecision(BaseModel):
@@ -978,10 +1005,20 @@ def create_app(
         )
         return [] if working else own
 
+    def dialog_text(session: AgentSession) -> str | None:
+        """The dialog the agent's terminal shows right now."""
+        profile = config.agents.get(session.profile)
+        if not session.running or profile is None or profile.dialog_footer is None:
+            return None
+        return dialog_on_screen(sessions.text(session.id, SCREEN_ONLY), profile.dialog_footer)
+
     def awaits_answer(session_id: str) -> bool:
+        """Whether a line typed into the agent would answer something."""
+        session = sessions.by_id(session_id)
+        if session is None:
+            return False
         requests = [r for r in open_requests() if r.session == session_id]
-        session = sessions.by_id(session_id) if requests else None
-        return session is not None and bool(blocking_requests(session, requests))
+        return bool(blocking_requests(session, requests)) or dialog_text(session) is not None
 
     def has_open_request(session_id: str) -> bool:
         """Any question of the agent or of one of its subagents is open: nothing that would
@@ -991,10 +1028,13 @@ def create_app(
     def must_wait(session: AgentSession) -> bool:
         """Whether a text for later has to wait: the agent works (also while one of its subagents
         does), or a question of it or of a subagent is open."""
-        return session_busy(session) or has_open_request(session.id)
+        return session_busy(session) or asks(session)
+
+    def asks(session: AgentSession) -> bool:
+        return has_open_request(session.id) or dialog_text(session) is not None
 
     def type_line(session_id: str, line: str) -> None:
-        """Every line the server types into an agent goes through here: never into a permission
+        """Every line the server types into an agent goes through here: never into a
         dialog, and none escapes the check whether it arrived."""
         if awaits_answer(session_id):
             raise AwaitingAnswerError(session_id)
@@ -1402,7 +1442,7 @@ def create_app(
         plan approval come as permission requests too (AskUserQuestion, ExitPlanMode; seen with
         Claude Code 2.1.308)."""
         running = session.running and not session_compacting(session)
-        return running and not has_open_request(session.id)
+        return running and not asks(session)
 
     def check_handovers() -> None:
         auto = read_handover_switches().auto
@@ -1703,6 +1743,38 @@ def create_app(
                 )
             )
 
+    dialogs: dict[str, OpenDialog] = {}
+
+    def look_for_dialog(session: AgentSession) -> bool:
+        """Note the dialog the agent shows; whether that changed."""
+        text = dialog_text(session)
+        known = dialogs.get(session.id)
+        if text is None:
+            return dialogs.pop(session.id, None) is not None
+        if known is None:
+            dialogs[session.id] = OpenDialog(uuid.uuid4().hex, text, clock())
+            return True
+        changed, known.text = known.text != text, text
+        return changed
+
+    def look_for_dialogs() -> bool:
+        listed = sessions.list()
+        changed = False
+        for session_id in dialogs.keys() - {s.id for s in listed if s.running}:
+            del dialogs[session_id]
+            changed = True
+        for session in listed:
+            changed = look_for_dialog(session) or changed
+            dialog = dialogs.get(session.id)
+            if dialog is None or dialog.told or clock() - dialog.since < DIALOG_NOTIFY_SECONDS:
+                continue
+            # A permission request has notified on its own.
+            if not has_open_request(session.id):
+                message = agent_message("waiting", session.id, session.name, dialog.text)
+                deliver(message, config.push)
+            dialog.told = True
+        return changed
+
     approval_changes = ChangeNotifier()
     host_changes = ChangeNotifier()
     host_states: dict[str, HostState] = {}
@@ -1845,6 +1917,11 @@ def create_app(
                 await asyncio.to_thread(look_for_subagents)
             except Exception:
                 logger.exception("looking for subagents failed")
+            try:
+                if await asyncio.to_thread(look_for_dialogs):
+                    approval_changes.notify()
+            except Exception:
+                logger.exception("looking for dialogs failed")
             try:
                 await asyncio.to_thread(check_handovers)
             except Exception:
@@ -2497,6 +2574,10 @@ def create_app(
             # Requests the terminal waits for: with one, a sent message is its answer (no, and
             # what to do instead); with more, the message field is locked.
             "awaiting_answers": len(blocking_requests(session, requests)),
+            # A dialog in the terminal no permission request stands for (see dialogs.py).
+            "dialog": {"id": dialog.id, "text": dialog.text}
+            if (dialog := dialogs.get(session.id)) and not blocking_requests(session, requests)
+            else None,
             # The slider's levels: the profile's, or those of the chosen model; when these could
             # not be told, why (the card says so instead of the slider).
             "effort_levels": levels,
@@ -2602,6 +2683,26 @@ def create_app(
             if request.id == request_id and request.session == session_id:
                 return request.input
         raise ApprovalNotFoundError(request_id)
+
+    @app.post(
+        "/api/sessions/{session_id}/dialog-key",
+        dependencies=authenticated,
+        status_code=status.HTTP_204_NO_CONTENT,
+    )
+    async def press_dialog_key(session_id: str, body: DialogKeyRequest) -> None:
+        """A key for the dialog waiting in the agent's terminal, pressed from any view."""
+
+        def press() -> bool:
+            session = sessions.by_id(session_id)
+            if session is None:
+                raise SessionNotFoundError(session_id)
+            if dialog_text(session) is None:
+                raise DialogClosedError(session_id)
+            sessions.press_keys(session_id, [DIALOG_KEYS[body.key]])
+            return look_for_dialog(session)
+
+        if await asyncio.to_thread(press):
+            approval_changes.notify()
 
     @app.post(
         "/api/sessions/{session_id}/approval",

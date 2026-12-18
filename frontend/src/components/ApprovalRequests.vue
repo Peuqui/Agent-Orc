@@ -5,6 +5,7 @@ import { renderMarkdown } from '../markdown'
 import { APPROVAL_ATTRIBUTE } from '../columns'
 import ApprovalActions from './ApprovalActions.vue'
 import ApprovalDetail from './ApprovalDetail.vue'
+import DialogNotice from './DialogNotice.vue'
 import { sessionName, useSessions } from '../composables/useSessions'
 import { useApi } from '../composables/useHostContext'
 import { useHiddenAtOnce } from '../composables/useHiddenAtOnce'
@@ -12,7 +13,8 @@ import { useHiddenAtOnce } from '../composables/useHiddenAtOnce'
 // named: shows whose request it is, with a button that goes to that agent (`open`) to see what it
 // is about before deciding, for places away from it, and × to fold it to a pill (`fold`, the
 // banner's). hostName: another machine's agent, which says whose it is.
-const props = defineProps<{ session: AgentSession; named?: boolean; hostName?: string | null }>()
+// inTerminal: at the terminal itself, where a dialog is seen as it is.
+const props = defineProps<{ session: AgentSession; named?: boolean; hostName?: string | null; inTerminal?: boolean }>()
 // leave: Escape on the request, to go back to typing without deciding.
 const emit = defineEmits<{ open: []; leave: []; fold: [] }>()
 
@@ -36,7 +38,15 @@ async function answer(approval: Approval, decision: ApprovalAnswer): Promise<voi
 
 <template>
   <!-- The agent asks for a permission; the terminal asks too, the first answer counts. -->
-  <div v-if="shown.length" class="flex flex-col gap-2">
+  <div v-if="shown.length || (session.dialog && !inTerminal)" class="flex flex-col gap-2">
+    <DialogNotice
+      v-if="!inTerminal"
+      :session="session"
+      :named="named"
+      :host-name="hostName"
+      @open="emit('open')"
+      @fold="emit('fold')"
+    />
     <div
       v-for="approval in shown"
       :key="approval.id"

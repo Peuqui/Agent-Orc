@@ -416,6 +416,9 @@ agents:
     # Agent 1  13s", led by "❯ " for the selected one; the main agent's own row is "● main"). They
     # go on after the answer ended, so the card shows the agent as working.
     subagents_line: '^\s*(?:❯ )?◯ '
+    # A dialog waiting in the terminal (a question, a menu, an offer) names its keys at its foot.
+    # While it shows, nothing is typed into the agent; the web app shows it and offers the keys.
+    dialog_footer: '· esc to (cancel|close|go back)$'
     # A further agent in the folder gets an AI-Connect name of its own (Host:Project-Suffix).
     env: {AI_CONNECT_PEER_SUFFIX: "{suffix}"}
     # Usage limits (five hours, week) as Claude reports them in its status line.

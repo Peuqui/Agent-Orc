@@ -216,6 +216,8 @@ export interface ConsumptionRow {
 }
 
 /** A permission request of an agent, waiting for the user (also asked in its terminal). */
+export type DialogKey = 'up' | 'down' | 'enter' | 'escape'
+
 export interface Approval {
   id: string
   tool: string
@@ -292,6 +294,8 @@ export interface AgentSession {
   // Permission requests the terminal waits for: with one, a sent message is its answer (no, and
   // what to do instead); with more, the message field is locked.
   awaiting_answers: number
+  /** A dialog waiting in the terminal that no permission request stands for. */
+  dialog: { id: string; text: string } | null
   // Set while a request Claude put back into the terminal's input field waits to be taken into
   // the message field (claimTakenBack).
   taken_back: string | null
@@ -798,6 +802,8 @@ function createApi(host?: string | null) {
       }),
     /** Answers a permission request in the agent's place of the terminal prompt. */
     /** `suggestion`: index of the request's suggestion to apply with the allowance ("don't ask again"). */
+    pressDialogKey: (sessionId: string, key: DialogKey) =>
+      request<void>('POST', `sessions/${encodeURIComponent(sessionId)}/dialog-key`, { body: { key } }),
     /** Everything the waiting tool call was made with. */
     approvalInput: (sessionId: string, requestId: string) =>
       request<Record<string, unknown>>('GET', `sessions/${encodeURIComponent(sessionId)}/approval/${requestId}`),
