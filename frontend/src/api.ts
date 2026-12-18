@@ -227,6 +227,8 @@ export interface Approval {
   /** A plan approval: the plan in Markdown, approved with one of `modes` to work on in. */
   plan: string | null
   modes: string[]
+  /** Claude's id of the subagent that asks; null for the main agent. */
+  agent: string | null
 }
 
 /** The answer to a request: yes (maybe with a suggestion, a plan with its mode), or no with what to
@@ -796,6 +798,9 @@ function createApi(host?: string | null) {
       }),
     /** Answers a permission request in the agent's place of the terminal prompt. */
     /** `suggestion`: index of the request's suggestion to apply with the allowance ("don't ask again"). */
+    /** Everything the waiting tool call was made with. */
+    approvalInput: (sessionId: string, requestId: string) =>
+      request<Record<string, unknown>>('GET', `sessions/${encodeURIComponent(sessionId)}/approval/${requestId}`),
     answerApproval: (sessionId: string, requestId: string, answer: ApprovalAnswer) =>
       request<void>('POST', `sessions/${encodeURIComponent(sessionId)}/approval`, {
         body: { request: requestId, ...answer },

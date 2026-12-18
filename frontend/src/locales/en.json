@@ -587,6 +587,8 @@
     "chip": "{agent} waits for your approval. Tap to expand.",
     "chipShort": "asks",
     "asks": "Wants to run {tool}",
+    "asksSubagent": "A subagent wants to run {tool}",
+    "showAll": "Show everything",
     "goTo": "To the agent",
     "openAgent": "Go to the agent",
     "allow": "Allow",

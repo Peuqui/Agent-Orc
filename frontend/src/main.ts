@@ -2,7 +2,7 @@ import { createApp } from 'vue'
 import { registerSW } from 'virtual:pwa-register'
 import App from './App.vue'
 import { api, currentHost } from './api'
-import { hostTranscription } from './dictationHost'
+import { hostDictations } from './dictations'
 import { hostDictationPointer, reportPointerMoves } from './dictationPointer'
 import { hostDictationService } from './dictationService'
 import { useToast } from './composables/useToast'
@@ -38,7 +38,7 @@ window.addEventListener('vite:preloadError', (event) => {
 })
 
 // Before a workspace column can dictate or read aloud.
-hostTranscription()
+hostDictations()
 hostDictationService(api.dictationSettings, (error) => useToast().error(error))
 hostSpeech()
 hostDictationPointer()

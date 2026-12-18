@@ -2590,7 +2590,18 @@ def create_app(
 
     def approval_entry(request: ApprovalRequest, profile_name: str) -> dict[str, Any]:
         modes = plan_modes(profile_name) if request.plan is not None else []
-        return {**asdict(request), "modes": modes}
+        entry = {**asdict(request), "modes": modes}
+        # Only when asked for (approval_input): a whole file may be in it, and the list is polled.
+        del entry["input"]
+        return entry
+
+    @app.get("/api/sessions/{session_id}/approval/{request_id}", dependencies=authenticated)
+    def approval_input(session_id: str, request_id: str) -> dict[str, Any]:
+        """Everything a waiting tool call was made with, to decide on it."""
+        for request in open_requests():
+            if request.id == request_id and request.session == session_id:
+                return request.input
+        raise ApprovalNotFoundError(request_id)
 
     @app.post(
         "/api/sessions/{session_id}/approval",

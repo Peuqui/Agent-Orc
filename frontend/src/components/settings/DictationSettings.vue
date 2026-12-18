@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api, type DictationService } from '../../api'
-import { hasBrowserRecognition, type Microphone, microphones } from '../../composables/useDictation'
+import { hasBrowserRecognition, type Microphone, microphones } from '../../dictationRecorder'
 import { useServiceMachineName } from '../../composables/useHostContext'
 import { useSettings } from '../../composables/useSettings'
 import { useToast } from '../../composables/useToast'

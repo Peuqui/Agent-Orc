@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Dictation } from '../composables/useDictation'
 import { TOUCH_FIRST } from '../device'
 import DictationBadge, { type BadgePhase } from './DictationBadge.vue'
@@ -25,6 +25,17 @@ const onGpu = computed(() => props.dictation.onGpu)
 const pointer = dictationPointer()
 // Where the pointer pressed the microphone: the badge starts there.
 let pressedAt = { x: 0, y: 0 }
+const microphoneButton = ref<HTMLButtonElement>()
+const middle = (element: Element): { x: number; y: number } => {
+  const box = element.getBoundingClientRect()
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+}
+// Shown again while its dictation runs (another view in between): the badge goes along again.
+onMounted(() => {
+  if (!shown.value || TOUCH_FIRST.matches || !microphoneButton.value) return
+  pressedAt = middle(microphoneButton.value)
+  pointer.set(props.dictation.active, pressedAt.x, pressedAt.y)
+})
 watch(shown, (now) => {
   if (TOUCH_FIRST.matches) return
   if (now) pointer.set(props.dictation.active, pressedAt.x, pressedAt.y)
@@ -38,11 +49,7 @@ onBeforeUnmount(() => pointer.set(null))
 
 function press(event: MouseEvent): void {
   // Pressed by a key (Enter, Space): no pointer position, so the button's middle.
-  const button = (event.currentTarget as HTMLElement).getBoundingClientRect()
-  pressedAt =
-    event.detail === 0
-      ? { x: button.left + button.width / 2, y: button.top + button.height / 2 }
-      : { x: event.clientX, y: event.clientY }
+  pressedAt = event.detail === 0 ? middle(event.currentTarget as HTMLElement) : { x: event.clientX, y: event.clientY }
   props.dictation.toggleMicrophone()
 }
 </script>
@@ -50,6 +57,7 @@ function press(event: MouseEvent): void {
 <template>
   <span v-if="dictation.microphone" class="relative flex">
     <button
+      ref="microphoneButton"
       type="button"
       class="inline-flex items-center justify-center disabled:opacity-30"
       :class="TOUCH_FIRST.matches ? 'size-10' : 'size-11'"

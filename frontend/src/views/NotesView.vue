@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onBeforeUnmount, reactive, ref } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api, type Note, type Notebook, type NotesTrashEntry } from '../api'
 import AppIcon from '../components/AppIcon.vue'
@@ -16,6 +16,7 @@ import type NoteEditorComponent from '../components/NoteEditor.vue'
 import NotesTrash from '../components/NotesTrash.vue'
 import PdfPreview from '../components/PdfPreview.vue'
 import { useDictation } from '../composables/useDictation'
+import { NOTE_DICTATION } from '../dictations'
 import { useServerEvents } from '../composables/useServerEvents'
 import { useCopyText } from '../composables/useCopyText'
 import { useToast } from '../composables/useToast'
@@ -315,10 +316,14 @@ function onPaste(event: ClipboardEvent): void {
 }
 
 // Dictation (STT-Suite or the browser) writes at the cursor of the text, as if typed there.
-const dictation = reactive(useDictation(insertDictated, toast.error))
+const dictation = reactive(useDictation(NOTE_DICTATION, insertDictated))
+// Text that was ready while no note was open goes in once one is.
+watch(editor, (ready) => ready && dictation.collect(), { flush: 'post' })
 
-function insertDictated(dictated: string): void {
-  editor.value?.edit((text, _from, to) => insertDictation(text, to, dictated), false)
+function insertDictated(dictated: string): boolean {
+  if (!editor.value) return false
+  editor.value.edit((text, _from, to) => insertDictation(text, to, dictated), false)
+  return true
 }
 
 function format(id: FormatId): void {

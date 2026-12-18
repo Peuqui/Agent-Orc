@@ -55,7 +55,8 @@ einen SSH-Tunnel ([Mehrere Rechner](#mehrere-rechner)).
   Freigabe oder Antwort wartet (Web Push, pro Gerät einschaltbar); Antippen öffnet den Agenten.
 - Der Freigabe-Modus, in dem ein Agent startet, pro Projekt (Fragen, Bearbeiten, Auto, Planen;
   Voreinstellung Auto). Fragt ein Agent um Erlaubnis, zeigt seine Karte den Befehl mit
-  „Erlauben“ und dazu die Regeln, die Claude Code statt erneuter Nachfrage anbietet („Immer:
+  „Erlauben“ (ein Tipp darauf zeigt alles, womit das Werkzeug aufgerufen wurde, in einem
+  eigenen Fenster) und dazu die Regeln, die Claude Code statt erneuter Nachfrage anbietet („Immer:
   Bash(git push:*)“, angewandt wie im Terminal). Ablehnen geht wie im Terminal mit einem Hinweis,
   was Claude anders machen soll, oder ohne, dann hält Claude an wie bei Esc. Einen Plan zeigt die
   Karte ganz, mit „Freigeben“ je Freigabe-Modus des Agenten oder „Weiterplanen“ mit dem, was sich
@@ -214,6 +215,8 @@ einen SSH-Tunnel ([Mehrere Rechner](#mehrere-rechner)).
   gesehen: Schreiben und sein Diktat funktionieren im Terminal, aber ein angetippter
   Wortvorschlag der Vorschlagsleiste schickt „Wort löschen, anderes einfügen“ und zeigt doppelten
   Text; das lässt sich von der Seite aus nicht abschalten.
+- Ein laufendes Diktat bleibt beim Wechsel der Ansicht oder der Arbeitsfläche erhalten: Zurück beim
+  Agenten lässt es sich beenden, und der Text landet in seinem Feld.
 - Nach einem Diktat scrollt das Nachrichtenfeld ans Ende, damit die neuen Worte zu sehen sind,
   auch wenn der Text länger ist als das Feld.
 - Ein Griff am Rand eines Terminals oder der Antworten scrollt schnell, solange er aus der Mitte

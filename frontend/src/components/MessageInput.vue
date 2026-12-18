@@ -6,7 +6,7 @@ import { MESSAGE_FIELD_ATTRIBUTE } from '../columns'
 import { useDictation } from '../composables/useDictation'
 import { useHiddenAtOnce } from '../composables/useHiddenAtOnce'
 import { appendDictated, draftOf, reloadDraft } from '../composables/useDrafts'
-import { watchTranscriptions } from '../dictationHost'
+import { agentDictation } from '../dictations'
 import { useSessions } from '../composables/useSessions'
 import { useSettings } from '../composables/useSettings'
 import { useZoomFactor } from '../composables/useViewZoom'
@@ -52,8 +52,15 @@ const text = draftOf(props.sessionId)
 const field = ref<HTMLTextAreaElement>()
 
 const { dictationSendsAtOnce } = useSettings()
-const dictation = reactive(useDictation(async (dictated, interrupted) => {
+// Dictated elsewhere while this field was gone: what stands in the draft is shown.
+reloadDraft(props.sessionId)
+const dictation = reactive(useDictation(agentDictation(props.sessionId), (dictated, interrupted) => {
   appendDictated(props.sessionId, dictated)
+  void afterDictation(interrupted)
+  return true
+}))
+
+async function afterDictation(interrupted: boolean): Promise<void> {
   // Longer than the field is high: the end, where the new words are, stays in view.
   await nextTick()
   showEnd()
@@ -70,7 +77,7 @@ const dictation = reactive(useDictation(async (dictated, interrupted) => {
   if (!input) return
   input.focus()
   input.setSelectionRange(input.value.length, input.value.length)
-}, toast.error, props.sessionId))
+}
 
 function showEnd(): void {
   const input = field.value
@@ -78,18 +85,6 @@ function showEnd(): void {
 }
 
 defineExpose({ focus: () => field.value?.focus() })
-
-// A dictation of this agent can run on after its field was gone (another workspace shown): shown
-// again, the field says so and takes the text in once it is there (dictationHost.ts).
-const transcribingElsewhere = ref(false)
-let stopWatching: (() => void) | undefined
-onMounted(() => {
-  stopWatching = watchTranscriptions(props.sessionId, (running) => {
-    if (transcribingElsewhere.value && !running) reloadDraft(props.sessionId)
-    transcribingElsewhere.value = running
-  })
-})
-onBeforeUnmount(() => stopWatching?.())
 
 // Attaching a photo, screenshot or file: it is stored in the agent's folder, and its path goes
 // into the text ("@path", as Claude Code reads files), where the question is added before sending.
@@ -230,7 +225,7 @@ function removeAttachment(index: number): void {
 }
 
 const placeholder = computed(() => {
-  if (dictation.state === 'transcribing' || transcribingElsewhere.value) return 'dictation.transcribing'
+  if (dictation.state === 'transcribing') return 'dictation.transcribing'
   if (awaiting.value === 0) return 'terminal.placeholder'
   return awaiting.value === 1 ? 'terminal.answerPlaceholder' : 'terminal.lockedPlaceholder'
 })

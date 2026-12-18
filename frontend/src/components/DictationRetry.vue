@@ -7,7 +7,7 @@ defineProps<{ dictation: Dictation }>()
 
 <template>
   <button
-    v-if="dictation.failedAudio"
+    v-if="dictation.failed"
     type="button"
     class="btn-secondary min-h-10 px-1.5 text-xs"
     :disabled="dictation.state !== 'idle'"

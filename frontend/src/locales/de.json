@@ -587,6 +587,8 @@
     "chip": "{agent} wartet auf deine Freigabe. Tippen zum Aufklappen.",
     "chipShort": "fragt",
     "asks": "Möchte {tool} ausführen",
+    "asksSubagent": "Ein Subagent möchte {tool} ausführen",
+    "showAll": "Alles anzeigen",
     "goTo": "Zum Agenten",
     "openAgent": "Zum Agenten wechseln",
     "allow": "Erlauben",

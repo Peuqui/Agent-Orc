@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import { reactive } from 'vue'
-import { useI18n } from 'vue-i18n'
+import { computed, reactive, ref } from 'vue'
 import { type AgentSession, type Approval, type ApprovalAnswer } from '../api'
 import { renderMarkdown } from '../markdown'
-import { type PermissionSuggestion, suggestionText } from '../permissionSuggestions'
-import { APPROVAL_ATTRIBUTE, APPROVAL_FIRST_ATTRIBUTE } from '../columns'
-import AppIcon from './AppIcon.vue'
+import { APPROVAL_ATTRIBUTE } from '../columns'
+import ApprovalActions from './ApprovalActions.vue'
+import ApprovalDetail from './ApprovalDetail.vue'
 import { sessionName, useSessions } from '../composables/useSessions'
-import { useApi, useMachineName } from '../composables/useHostContext'
+import { useApi } from '../composables/useHostContext'
 import { useHiddenAtOnce } from '../composables/useHiddenAtOnce'
 
 // named: shows whose request it is, with a button that goes to that agent (`open`) to see what it
@@ -19,45 +18,15 @@ const emit = defineEmits<{ open: []; leave: []; fold: [] }>()
 
 const { refresh } = useSessions()
 const api = useApi()
-// The machine the agent runs on (the surroundings name it), which its local settings belong to.
-const machine = useMachineName()
-const { t } = useI18n()
 
-/** Claude Code's offers to stop asking that the web app shows, with their index in the request. */
-function offers(approval: Approval): { index: number; label: string; title: string }[] {
-  return approval.suggestions.flatMap((suggestion: PermissionSuggestion, index) => {
-    const text = suggestionText(suggestion)
-    if (text === null) return []
-    const what =
-      text.kind === 'rules'
-        ? text.text
-        : text.kind === 'mode'
-          ? t('approval.alwaysMode', { mode: t(`permission.modes.${text.mode}`) })
-          : t('approval.alwaysDirectories', { what: text.text })
-    const where = t(`approval.where.${suggestion.destination}`, { machine: machine.value })
-    return [{ index, label: t('approval.always', { what }), title: t('approval.alwaysTitle', { where }) }]
-  })
-}
-
-// What Claude should do instead, typed per request; sent with a denial, as the terminal's "No, and
-// tell Claude what to do differently". A denial without it stops Claude, as Esc does.
+// What Claude should do instead, typed per request.
 const instead = reactive<Record<string, string>>({})
 
-function insteadOf(approval: Approval): string {
-  return (instead[approval.id] ?? '').trim()
-}
-
-function deny(approval: Approval): Promise<void> {
-  const message = insteadOf(approval)
-  return answer(approval, message ? { allow: false, message } : { allow: false })
-}
-
-function denyLabel(approval: Approval): string {
-  if (!insteadOf(approval)) return t('approval.stop')
-  return approval.plan === null ? t('approval.sendInstead') : t('approval.keepPlanning')
-}
-
 const { shown, deal } = useHiddenAtOnce(() => props.session.approvals)
+
+// The request shown in full; gone with the request.
+const detailId = ref<string | null>(null)
+const detail = computed(() => shown.value.find((approval) => approval.id === detailId.value))
 
 async function answer(approval: Approval, decision: ApprovalAnswer): Promise<void> {
   await deal(approval.id, () => api.answerApproval(props.session.id, approval.id, decision))
@@ -89,72 +58,40 @@ async function answer(approval: Approval, decision: ApprovalAnswer): Promise<voi
           ×
         </button>
       </div>
-      <template v-if="approval.plan !== null">
-        <span class="text-highlight-200">{{ $t('approval.plan') }}</span>
-        <div class="markdown note max-h-72 overflow-y-auto rounded bg-sunken/60 px-2 py-1 select-text" v-html="renderMarkdown(approval.plan, null)" />
-      </template>
-      <template v-else>
-        <span class="text-highlight-200">
-          {{ $t('approval.asks', { tool: approval.tool }) }}
-          <span v-if="approval.description" class="text-highlight-300/70"> · {{ approval.description }}</span>
-        </span>
-        <code class="line-clamp-3 rounded bg-sunken/60 px-2 py-1 font-mono text-xs break-all text-main">{{ approval.subject }}</code>
-      </template>
-      <div class="flex flex-wrap gap-2">
-        <!-- A plan goes ahead in one of the modes the agent may run in, as the terminal offers them. -->
-        <template v-if="approval.plan !== null">
-          <button
-            v-for="(mode, index) in approval.modes"
-            :key="mode"
-            type="button"
-            class="btn-primary btn-small"
-            v-bind="index === 0 ? { [APPROVAL_FIRST_ATTRIBUTE]: '' } : {}"
-            @click="answer(approval, { allow: true, mode })"
-          >
-            {{ $t('approval.approvePlan', { mode: $t(`permission.modes.${mode}`) }) }}
-          </button>
-        </template>
+      <span class="text-highlight-200">
+        <template v-if="approval.plan !== null">{{ $t('approval.plan') }}</template>
         <template v-else>
-          <button class="btn-primary btn-small" v-bind="{ [APPROVAL_FIRST_ATTRIBUTE]: '' }" @click="answer(approval, { allow: true })">
-            {{ $t('approval.allow') }}
-          </button>
-          <!-- As the terminal's "Yes, and don't ask again for ...": the rule Claude Code proposed, applied as it would. -->
-          <button
-            v-for="offer in offers(approval)"
-            :key="offer.index"
-            type="button"
-            class="btn-secondary btn-small max-w-full text-left break-all"
-            :title="offer.title"
-            @click="answer(approval, { allow: true, suggestion: offer.index })"
-          >
-            {{ offer.label }}
-          </button>
+          {{ $t(approval.agent === null ? 'approval.asks' : 'approval.asksSubagent', { tool: approval.tool }) }}
+          <span v-if="approval.description" class="text-highlight-300/70"> · {{ approval.description }}</span>
         </template>
-        <button
-          v-if="named"
-          type="button"
-          class="btn-secondary btn-small ml-auto"
-          :title="$t('approval.openAgent')"
-          @click="emit('open')"
-        >
-          <AppIcon name="agents" />{{ $t('approval.goTo') }}
-        </button>
-      </div>
-      <form class="flex gap-2" @submit.prevent="deny(approval)">
-        <input
-          v-model="instead[approval.id]"
-          class="input min-w-0 flex-1 py-1 text-sm"
-          :placeholder="approval.plan === null ? $t('approval.insteadHint') : $t('approval.changeHint')"
-          enterkeyhint="send"
-        />
-        <button type="submit" class="btn-secondary btn-small" :title="insteadOf(approval) ? undefined : $t('approval.stopTitle')">
-          {{ denyLabel(approval) }}
-        </button>
-      </form>
+      </span>
+      <!-- A tap shows all of it: here it is cut short. -->
+      <button type="button" class="flex flex-col gap-1 rounded bg-sunken/60 px-2 py-1 text-left" @click="detailId = approval.id">
+        <span v-if="approval.plan !== null" class="markdown note max-h-72 overflow-hidden" v-html="renderMarkdown(approval.plan, null)" />
+        <code v-else class="line-clamp-3 font-mono text-xs break-all text-main">{{ approval.subject }}</code>
+        <span class="self-end text-xs text-highlight-300 underline">{{ $t('approval.showAll') }}</span>
+      </button>
+      <ApprovalActions
+        v-model="instead[approval.id]"
+        :approval="approval"
+        :named="named"
+        @answer="(decision) => answer(approval, decision)"
+        @open="emit('open')"
+      />
     </div>
     <!-- At the input (not away from the agent): what the message field below does meanwhile. -->
     <p v-if="!named && session.awaiting_answers" class="controls-zoom px-3 pb-2 text-xs text-highlight-200">
       {{ $t(session.awaiting_answers === 1 ? 'approval.fieldAnswers' : 'approval.fieldLocked') }}
     </p>
+    <ApprovalDetail
+      v-if="detail"
+      :key="detail.id"
+      :session-id="session.id"
+      :approval="detail"
+      :title="`${sessionName(session)} · ${detail.tool}`"
+      @close="detailId = null"
+    >
+      <ApprovalActions v-model="instead[detail.id]" :approval="detail" @answer="(decision) => answer(detail!, decision)" />
+    </ApprovalDetail>
   </div>
 </template>

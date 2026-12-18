@@ -75,6 +75,8 @@ class ApprovalRequest:
     plan: str | None = None
     # Claude's id of the subagent that asks; None for the main agent.
     agent: str | None = None
+    # Everything the tool was called with: what the card shows is cut short.
+    input: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -131,6 +133,7 @@ def open_request(session: str, hook: dict[str, Any]) -> ApprovalRequest:
         suggestions=hook.get("permission_suggestions") or [],
         plan=tool_input["plan"] if hook["tool_name"] == PLAN_APPROVAL_TOOL else None,
         agent=hook.get("agent_id"),
+        input=tool_input,
     )
     write_atomically(_request_file(request.id), json.dumps(asdict(request)))
     return request

@@ -9,9 +9,10 @@ import { triggerRect } from '../trigger'
 // (the one thing that does) between the title and the buttons.
 // `near`, the place of a control the dialog belongs to (the menu button of the settings): it opens beside that
 // one instead of beside what was pressed last.
+// `over`, for a dialog opened from the banner of requests, which lies over the page's dialogs.
 // A dialog is a control: it takes the controls' size (`.controls-zoom`), like the menu that opened it. The
 // screen's units (vw, dvh) are zoomed along, so its limits are divided by the zoom.
-const props = defineProps<{ title: string; tall?: boolean; near?: DOMRect | null }>()
+const props = defineProps<{ title: string; tall?: boolean; near?: DOMRect | null; over?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
 const MARGIN = 8
@@ -51,9 +52,9 @@ onBeforeUnmount(() => resizes.disconnect())
        become the frame "fixed" positions refer to, and the dialog would end up inside it. -->
   <Teleport to="body">
     <div
-      class="controls-zoom fixed inset-0 z-40 flex justify-center bg-backdrop/60"
+      class="controls-zoom fixed inset-0 flex justify-center bg-backdrop/60"
       data-modal
-      :class="anchor ? '' : tall ? 'items-center' : 'items-end sm:items-center'"
+      :class="[over ? 'z-[60]' : 'z-40', anchor ? '' : tall ? 'items-center' : 'items-end sm:items-center']"
       @click.self="emit('close')"
       @keydown.esc="emit('close')"
     >

@@ -4440,6 +4440,10 @@ def test_a_message_is_not_the_answer_to_a_subagents_request(
     listed = client.get("/api/sessions").json()[0]
     assert [entry["id"] for entry in listed["approvals"]] == [request.id]
     assert listed["awaiting_answers"] == 0
+    assert "input" not in listed["approvals"][0]
+    detail = f"/api/sessions/{session_id}/approval/{request.id}"
+    assert client.get(detail).json() == PUSH_HOOK["tool_input"]
+    assert client.get(f"/api/sessions/other/approval/{request.id}").status_code == 404
     url = f"/api/sessions/{session_id}/message"
     assert client.post(url, json={"text": "weiter"}).status_code == 204
     assert wait_for_text(client, session_id, "weiter")

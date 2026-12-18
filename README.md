@@ -47,7 +47,8 @@ that run Agent-Orc can be shown in the same app, through an SSH tunnel ([Several
 - Notifications on your phone or desktop when an agent is done or waits for a permission or an
   answer (Web Push, switched on per device); tapping one opens the agent.
 - The permission mode an agent starts in, per project (ask, edit, auto, plan; auto by default).
-  When an agent asks for permission, its card shows the command with “Allow” and the rules
+  When an agent asks for permission, its card shows the command with “Allow” (a tap on it shows everything the tool was called with, in a
+  window of its own) and the rules
   Claude Code offers instead of asking again (“Always: Bash(git push:*)”, applied as in the
   terminal). Denying works as in the terminal: with a hint what Claude should do instead, or
   without one, which stops Claude as Esc does. A plan is shown in full, with “Approve” per
@@ -203,6 +204,8 @@ that run Agent-Orc can be shown in the same app, through an SSH tunnel ([Several
   an agent it opens the message field. Seen with Gboard: typing and its dictation work in the
   terminal, but tapping a word suggestion of the suggestion strip sends “delete the word, insert
   the other” and shows doubled text; the page cannot switch that off.
+- A running dictation survives a change of view or workspace: back at the agent it can be ended, and
+  the text goes into its field.
 - After a dictation the message field scrolls to its end, so the new words are in view even when
   the text is longer than the field.
 - A jog grip at the edge of a terminal or of the answers scrolls fast while it is pulled away
