@@ -994,9 +994,6 @@ function createApi(host?: string | null) {
     /** service: what the STT-Suite transcribes with, null while it does not answer. */
     dictationSettings: () =>
       request<{ language: string; stt: boolean; service: DictationService | null }>('GET', 'dictation', { fromRoot: true }),
-    /** Temporary: what the browser's speech recognition reports, for the server's log. */
-    logBrowserDictation: (event: string, detail: string) =>
-      request<void>('POST', 'dictation/browser-log', { body: { event, detail, at: Date.now() }, fromRoot: true }),
     /** Transcribe recorded speech on the chosen device; `device` in the answer is where it really ran. */
     dictate: (audio: Blob, device: DictationDevice) =>
       request<{ text: string; device: 'cuda' | 'cpu' }>('POST', 'dictation', { upload: audio, query: { device }, fromRoot: true }),

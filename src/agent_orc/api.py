@@ -576,15 +576,6 @@ ERROR_STATUS: dict[type[Exception], int] = {
 }
 
 
-class BrowserDictationEvent(BaseModel):
-    """Temporary, to find out why a tablet's speech recognition hangs."""
-
-    event: str
-    detail: str
-    # The device's clock in milliseconds: the reports may arrive out of order.
-    at: int
-
-
 class CatalogRequest(BaseModel):
     backends: dict[str, CatalogBackend]
 
@@ -2514,14 +2505,6 @@ def create_app(
         # The call to the STT-Suite blocks for seconds, on the CPU even longer.
         result = await asyncio.to_thread(transcribe, audio, content_type, device, config.dictation)
         return {"text": result.text, "device": result.device}
-
-    @app.post("/api/dictation/browser-log", dependencies=authenticated)
-    def browser_dictation_log(report: BrowserDictationEvent, request: Request) -> None:
-        """Temporary: what the browser's speech recognition of a device reports (no spoken text)."""
-        agent = request.headers.get("user-agent", "")
-        logger.warning(
-            "browser dictation at=%d %s %s [%s]", report.at, report.event, report.detail, agent
-        )
 
     @app.get("/api/gpu-orc/holds", dependencies=authenticated)
     def gpu_orc_holds() -> list[dict[str, Any]]:

@@ -16,7 +16,6 @@ interface SpeechRecognitionLike {
   continuous: boolean
   interimResults: boolean
   onstart: (() => void) | null
-  addEventListener(type: string, listener: (event: { error?: string }) => void): void
   onresult: ((event: { resultIndex: number; results: SpeechResults }) => void) | null
   onerror: ((event: { error: string }) => void) | null
   onend: (() => void) | null
@@ -172,11 +171,6 @@ export function createRecorder(
     }
   }
 
-  // Temporary: every event of the browser's recognition goes to the server's log, without the spoken text.
-  function trace(event: string, detail = ''): void {
-    api.logBrowserDictation(event, detail).catch(onError)
-  }
-
   /** After a stop, with text heard: it is taken once no more follows. */
   function settle(listener: SpeechRecognitionLike): void {
     window.clearTimeout(answerLimit)
@@ -187,7 +181,6 @@ export function createRecorder(
     window.clearTimeout(answerLimit)
     answerLimit = window.setTimeout(() => {
       interrupted = true
-      trace('time-limit', `ending=${ending} heard=${heard.length}`)
       onError(new Error(i18n.global.t('dictation.browserSilent')))
       finishListening(listener)
     }, RECOGNITION_ANSWER_MILLISECONDS)
@@ -216,12 +209,7 @@ export function createRecorder(
     listener.lang = language.value
     listener.continuous = true
     listener.interimResults = false
-    for (const name of ['audiostart', 'soundstart', 'speechstart', 'speechend', 'soundend', 'audioend', 'nomatch', 'error', 'end']) {
-      // Listeners of their own: they still report once the dictation has let go of the recognition.
-      listener.addEventListener(name, (event) => trace(name, event.error))
-    }
     listener.onstart = () => {
-      trace('start', `ending=${ending}`)
       // Also reported after a restart, which a stop may have overtaken: then the end is still awaited.
       if (ending) return
       window.clearTimeout(answerLimit)
@@ -229,7 +217,6 @@ export function createRecorder(
       state.value = 'listening'
     }
     listener.onresult = (event) => {
-      trace('result', `from=${event.resultIndex} count=${event.results.length}`)
       for (let index = event.resultIndex; index < event.results.length; index++) {
         const result = event.results[index]
         if (result.isFinal) heard.push(result[0].transcript.trim())
@@ -260,7 +247,6 @@ export function createRecorder(
     ending = false
     interrupted = false
     cancelled = false
-    trace('call start', language.value)
     listener.start()
     recognition = listener
     starting = true
@@ -290,7 +276,6 @@ export function createRecorder(
       ending = true
       // Shown as at work until the browser has ended: it may take a while, and some never answer.
       state.value = 'transcribing'
-      trace('call stop')
       recognition.stop()
       if (heard.length > 0) settle(recognition)
       else awaitAnswer(recognition)
@@ -306,10 +291,7 @@ export function createRecorder(
     ending = true
     // Its tone once the microphone is closed (endRecording, finishListening).
     if (state.value === 'recording') endRecording()
-    else if (recognition) {
-      trace('cancel')
-      finishListening(recognition)
-    }
+    else if (recognition) finishListening(recognition)
   }
 
   return {
