@@ -4617,6 +4617,35 @@ def test_a_broadcast_and_a_due_prompt_wait_for_the_answer(
         assert wait_for_text(client, session_id, "alle hoch")
 
 
+def test_the_dialog_of_an_answered_request_does_not_show_as_a_second_card(
+    config: Config, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The terminal shows the dialog until the hook has taken the answer."""
+    shell = config.agents["shell"]
+    config.agents["shell"] = shell.model_copy(update={"dialog_footer": re.compile("esc to close$")})
+    monkeypatch.setattr("agent_orc.api.AGENT_CHECK_SECONDS", 0.05)
+    with TestClient(create_app(config, new_credentials(PASSWORD), static_dir=None)) as client:
+        client.post("/api/login", json={"password": PASSWORD})
+        session_id = start_shell(client, home / "projects" / "a")
+        assert wait_for_text(client, session_id, "READY")
+        url = f"/api/sessions/{session_id}"
+        assert client.post(f"{url}/message", json={"text": "esc to close"}).status_code == 204
+        deadline = time.monotonic() + 5
+        while client.get("/api/sessions").json()[0]["dialog"] is None:
+            assert time.monotonic() < deadline
+            time.sleep(0.05)
+        hook = {"tool_name": "Bash", "tool_input": {"command": "rm -rf build"}}
+        request = open_request(session_id, hook)
+        assert client.get("/api/sessions").json()[0]["dialog"] is None
+        answer = {"request": request.id, "allow": True}
+        assert client.post(f"{url}/approval", json=answer).status_code == 204
+        time.sleep(0.2)
+        assert client.get("/api/sessions").json()[0]["dialog"] is None
+        # A dialog that stays all the same comes back: Claude did not take the answer.
+        monkeypatch.setattr("agent_orc.api.DIALOG_ANSWERED_SECONDS", 0)
+        assert client.get("/api/sessions").json()[0]["dialog"] is not None
+
+
 def test_nothing_is_typed_into_a_dialog_and_its_keys_are_pressed(
     config: Config, home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

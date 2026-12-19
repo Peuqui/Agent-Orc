@@ -421,6 +421,9 @@ WORK_CHANGE_LOOKS = 3
 # How long a dialog waits in a terminal before the user's devices hear of it: one the user opened
 # there is closed by then.
 DIALOG_NOTIFY_SECONDS = 30
+# The terminal shows a permission dialog until the hook has taken the answer given in the web app;
+# for so long it is no dialog of its own. Still there after that, Claude did not take the answer.
+DIALOG_ANSWERED_SECONDS = 10
 # How much of the screen above the input field goes to the log when an agent is let rest so.
 SCREEN_LOG_CHARS = 1500
 # How often the server looks at the permission requests the hooks write.
@@ -465,6 +468,8 @@ class OpenDialog:
     text: str
     since: float
     told: bool = False
+    # When its permission request was answered; None for a dialog nothing has answered.
+    answered: float | None = None
 
 
 class AwaitingAnswerError(RuntimeError):
@@ -1755,7 +1760,27 @@ def create_app(
             dialogs[session.id] = OpenDialog(uuid.uuid4().hex, text, clock())
             return True
         changed, known.text = known.text != text, text
+        if changed:
+            # Another dialog than the answered one.
+            known.answered = None
         return changed
+
+    def dialog_answered(session: AgentSession) -> None:
+        """The dialog on the screen has its answer: the card of its request was enough."""
+        look_for_dialog(session)
+        if dialog := dialogs.get(session.id):
+            dialog.answered = clock()
+
+    def dialog_entry(
+        session: AgentSession, requests: list[ApprovalRequest]
+    ) -> dict[str, str] | None:
+        """The dialog to show for the agent: none a permission request stands or stood for."""
+        dialog = dialogs.get(session.id)
+        if dialog is None or blocking_requests(session, requests):
+            return None
+        if dialog.answered is not None and clock() - dialog.answered < DIALOG_ANSWERED_SECONDS:
+            return None
+        return {"id": dialog.id, "text": dialog.text}
 
     def look_for_dialogs() -> bool:
         listed = sessions.list()
@@ -2575,9 +2600,7 @@ def create_app(
             # what to do instead); with more, the message field is locked.
             "awaiting_answers": len(blocking_requests(session, requests)),
             # A dialog in the terminal no permission request stands for (see dialogs.py).
-            "dialog": {"id": dialog.id, "text": dialog.text}
-            if (dialog := dialogs.get(session.id)) and not blocking_requests(session, requests)
-            else None,
+            "dialog": dialog_entry(session, requests),
             # The slider's levels: the profile's, or those of the chosen model; when these could
             # not be told, why (the card says so instead of the slider).
             "effort_levels": levels,
@@ -2723,6 +2746,9 @@ def create_app(
         message = body.message
         if message is not None:
             message = instead_message(message)
+        # A subagent's request has no dialog: one on the screen then is another one.
+        if request.agent is None:
+            dialog_answered(session)
         decide(request, body.allow, body.suggestion, body.mode, message)
 
     def restart_agent(session_id: str, body: RestartRequest | None) -> AgentSession:
