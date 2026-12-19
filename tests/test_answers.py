@@ -444,3 +444,20 @@ def test_a_request_is_unanswered_until_something_answers_or_stops_it(tmp_path: P
     assert unanswered_request(write(tmp_path / "b.jsonl", answered)) is None
     stopped = [*asked, entry("user", "u3", "[Request interrupted by user]")]
     assert unanswered_request(write(tmp_path / "c.jsonl", stopped)) is None
+
+
+def test_claudes_note_about_a_usage_limit_is_no_request(tmp_path: Path) -> None:
+    note = "[Earlier usage-limit notes no longer apply. Continue working normally.]"
+    transcript = write(
+        tmp_path / "session.jsonl",
+        [
+            entry("user", "u1", "first request"),
+            entry("user", "u2", note, isMeta=True, usageLimitNote="release"),
+            entry("assistant", "a1", [{"type": "text", "text": "done"}]),
+        ],
+    )
+
+    turns = read_turns(transcript, 10)
+
+    assert [turn.prompt for turn in turns] == ["first request"]
+    assert [text.text for text in turns[0].texts] == ["done"]

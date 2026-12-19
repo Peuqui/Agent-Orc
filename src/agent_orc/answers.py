@@ -152,9 +152,12 @@ def read_turns(transcript: Path, limit: int, instead_prompt: str | None = None) 
         entry = transcript_entry(line, transcript)
         if entry is None:
             continue
-        # What subagents write is not the agent's own answer; the summary of a compaction is
-        # written as a user entry, but neither asked nor answered anything.
-        skipped = entry.get("isSidechain") or entry.get("isCompactSummary")
+        # What subagents write is not the agent's own answer; the summary of a compaction and
+        # Claude Code's note about a usage limit are written as user entries, but neither asked
+        # nor answered anything.
+        skipped = (
+            entry.get("isSidechain") or entry.get("isCompactSummary") or "usageLimitNote" in entry
+        )
         if skipped or entry.get("type") not in KEPT_TYPES:
             continue
         entries.append(entry)
