@@ -120,7 +120,7 @@ export function createRecorder(
   // The microphone's stream while a recording runs.
   let openMicrophone: MediaStream | null = null
   let recognition: SpeechRecognitionLike | null = null
-  // Only the microphone button (or an error) ends listening: the browser stops by itself after a silence and is
+  // Only the microphone button (or an error) ends listening: the browser stops by itself after a sentence and is
   // started again then, so a pause to think does not end the dictation. What was heard comes as one text at the end.
   let ending = false
   let interrupted = false
@@ -240,7 +240,9 @@ export function createRecorder(
     await soundStart()
     const listener = (sharedRecognition ??= createRecognition(BrowserRecognition))
     listener.lang = language.value
-    listener.continuous = true
+    // One sentence at a time, started again in onend until the button ends it: in continuous mode a tablet's
+    // Chrome went on listening after stop(), for more than a minute.
+    listener.continuous = false
     listener.interimResults = false
     listener.onstart = () => trace('start', `ending=${ending}`)
     // Red only once the microphone is open: "start" comes seconds earlier on a tablet, and what was said
