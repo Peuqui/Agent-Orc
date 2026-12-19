@@ -14,7 +14,7 @@ const props = defineProps<{
   /** Shown on hover or tap. */
   title: string
   detail?: string
-  /** For an account limit: how much of its window's time is over, 0 to 100. */
+  /** 0 to 100: the ring shows this time over instead of the usage. */
   elapsed?: number
   /** Always shown after the percentage, however little room there is. */
   note?: string
@@ -30,7 +30,7 @@ const room = computed(() => props.roomOf ?? 'window')
 
 <template>
   <span class="inline-flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap text-dim" :title="title">
-    <ContextRing :percent="percent" :level="level" :elapsed="elapsed" />
+    <ContextRing :percent="elapsed ?? percent" :level="elapsed === undefined ? level : 'normal'" />
     <span v-if="detail" :class="DETAIL_SHOWN[room]">{{ detail }}</span>
     <span :class="detail ? PERCENT_HIDDEN[room] : ''">{{ Math.round(percent) }} %</span>
     <span v-if="note">· {{ note }}</span>

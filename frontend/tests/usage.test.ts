@@ -6,7 +6,6 @@ const NOW = 1_000_000
 
 test('the time over is counted from the end of the window', () => {
   assert.equal(elapsedPercent('five_hour', NOW + 3600, NOW), 80)
-  assert.equal(elapsedPercent('seven_day', NOW + 7 * 86400, NOW), 0)
+  assert.equal(elapsedPercent('seven_day', NOW + 86400, NOW), undefined)
   assert.equal(elapsedPercent('five_hour', NOW - 60, NOW), 100)
-  assert.equal(elapsedPercent('something_else', NOW + 60, NOW), undefined)
 })

@@ -18,17 +18,14 @@ export function contextLevel(percent: number, handoverDue: boolean): UsageLevel 
 }
 
 const SECONDS_PER_HOUR = 3600
-const HOURS_PER_DAY = 24
-// The length of each account window Claude reports; it tells only when a window ends.
-const QUOTA_WINDOW_SECONDS: Record<string, number> = {
-  five_hour: 5 * SECONDS_PER_HOUR,
-  seven_day: 7 * HOURS_PER_DAY * SECONDS_PER_HOUR,
-}
+// The account windows whose ring and bar show how much of their time is over instead of the usage
+// (the percentage beside them stays the usage), with their length: Claude tells only when a window
+// ends.
+const TIMED_WINDOW_SECONDS: Record<string, number> = { five_hour: 5 * SECONDS_PER_HOUR }
 
-/** How much of an account window's time is over, 0 to 100; undefined for a window of unknown
- * length. `resetsAt` and `now` in Unix seconds. */
+/** How much of a window's time is over, 0 to 100; undefined for a window that shows its usage. `resetsAt` and `now` in Unix seconds. */
 export function elapsedPercent(window: string, resetsAt: number, now: number): number | undefined {
-  const length = QUOTA_WINDOW_SECONDS[window]
+  const length = TIMED_WINDOW_SECONDS[window]
   if (!length) return undefined
   return Math.min(100, Math.max(0, (1 - (resetsAt - now) / length) * 100))
 }
