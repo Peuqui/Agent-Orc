@@ -16,6 +16,7 @@ interface SpeechRecognitionLike {
   continuous: boolean
   interimResults: boolean
   onstart: (() => void) | null
+  addEventListener(type: string, listener: () => void): void
   onresult: ((event: { resultIndex: number; results: SpeechResults }) => void) | null
   onerror: ((event: { error: string }) => void) | null
   onend: (() => void) | null
@@ -169,11 +170,18 @@ export function createRecorder(
     }
   }
 
+  // Temporary: every event of the browser's recognition goes to the server's log, without the spoken text.
+  function trace(event: string, detail = ''): void {
+    api.logBrowserDictation(event, detail).catch(onError)
+  }
+
   function awaitAnswer(listener: SpeechRecognitionLike): void {
     window.clearTimeout(answerLimit)
     answerLimit = window.setTimeout(() => {
       interrupted = true
-      onError(new Error(i18n.global.t('dictation.browserSilent')))
+      trace('time-limit', `ending=${ending} heard=${heard.length}`)
+      // Text that came is delivered; a message only where the dictation brought none.
+      if (!ending || heard.length === 0) onError(new Error(i18n.global.t('dictation.browserSilent')))
       finishListening(listener)
     }, RECOGNITION_ANSWER_MILLISECONDS)
   }
@@ -199,7 +207,11 @@ export function createRecorder(
     listener.lang = language.value
     listener.continuous = true
     listener.interimResults = false
+    for (const name of ['audiostart', 'soundstart', 'speechstart', 'speechend', 'soundend', 'audioend', 'nomatch']) {
+      listener.addEventListener(name, () => trace(name))
+    }
     listener.onstart = () => {
+      trace('start', `ending=${ending}`)
       // Also reported after a restart, which a stop may have overtaken: then the end is still awaited.
       if (ending) return
       window.clearTimeout(answerLimit)
@@ -207,6 +219,7 @@ export function createRecorder(
       state.value = 'listening'
     }
     listener.onresult = (event) => {
+      trace('result', `from=${event.resultIndex} count=${event.results.length}`)
       for (let index = event.resultIndex; index < event.results.length; index++) {
         const result = event.results[index]
         if (result.isFinal) heard.push(result[0].transcript.trim())
@@ -214,12 +227,14 @@ export function createRecorder(
     }
     // "no-speech" is a silence before anything was said: it ends like any other silence.
     listener.onerror = (event) => {
+      trace('error', event.error)
       if (event.error === 'no-speech') return
       ending = true
       interrupted = true
       onError(new Error(REFUSALS.includes(event.error) ? i18n.global.t('dictation.browserRefused') : event.error))
     }
     listener.onend = () => {
+      trace('end', `ending=${ending}`)
       if (!ending) {
         try {
           listener.start()
@@ -236,6 +251,7 @@ export function createRecorder(
     ending = false
     interrupted = false
     cancelled = false
+    trace('call start', language.value)
     listener.start()
     recognition = listener
     starting = true
@@ -265,6 +281,7 @@ export function createRecorder(
       ending = true
       // Shown as at work until the browser has ended: it may take a while, and some never answer.
       state.value = 'transcribing'
+      trace('call stop')
       recognition.stop()
       awaitAnswer(recognition)
     } else if (state.value === 'idle' && engine.value === 'browser') startListening().catch(onError)
@@ -279,7 +296,10 @@ export function createRecorder(
     ending = true
     // Its tone once the microphone is closed (endRecording, finishListening).
     if (state.value === 'recording') endRecording()
-    else if (recognition) finishListening(recognition)
+    else if (recognition) {
+      trace('cancel')
+      finishListening(recognition)
+    }
   }
 
   return {
