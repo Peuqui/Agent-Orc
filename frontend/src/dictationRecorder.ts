@@ -16,6 +16,7 @@ interface SpeechRecognitionLike {
   continuous: boolean
   interimResults: boolean
   onstart: (() => void) | null
+  addEventListener(type: string, listener: (event: { error?: string }) => void): void
   onresult: ((event: { resultIndex: number; results: SpeechResults }) => void) | null
   onerror: ((event: { error: string }) => void) | null
   onend: (() => void) | null
@@ -40,6 +41,34 @@ const RECOGNITION_ANSWER_MILLISECONDS = 10_000
 // After a stop, this long without a further result ends the dictation: Android's Chrome has the text within a
 // quarter of a second but reports the end many seconds later, or not at all.
 const RECOGNITION_SETTLE_MILLISECONDS = 1_500
+// A new dictation waits for the end of the one before (a tablet refused starts while it was still ending),
+// but not longer than this for an end that is never reported.
+const RECOGNITION_END_MILLISECONDS = 20_000
+
+// One recognition for all dictation fields, used again and again as Google's own demo does. It runs from
+// start() until it reports its end, which may be well after the text was taken.
+let sharedRecognition: SpeechRecognitionLike | null = null
+const recognitionRunning = ref(false)
+let endLimit: number | undefined
+
+// Temporary: every event of the browser's recognition goes to the server's log, without the spoken text.
+function trace(event: string, detail = ''): void {
+  api.logBrowserDictation(event, detail).catch((error) => console.error(error))
+}
+
+function createRecognition(Recognition: SpeechRecognitionClass): SpeechRecognitionLike {
+  const created = new Recognition()
+  for (const name of ['audiostart', 'soundstart', 'speechstart', 'speechend', 'soundend', 'audioend', 'nomatch', 'error', 'end']) {
+    // Listeners of their own: they still report once the dictation has let go of the recognition.
+    created.addEventListener(name, (event) => trace(name, event.error))
+  }
+  return created
+}
+
+function recognitionEnded(): void {
+  window.clearTimeout(endLimit)
+  recognitionRunning.value = false
+}
 
 export interface Microphone {
   id: string
@@ -181,18 +210,21 @@ export function createRecorder(
     window.clearTimeout(answerLimit)
     answerLimit = window.setTimeout(() => {
       interrupted = true
+      trace('time-limit', `ending=${ending} heard=${heard.length}`)
       onError(new Error(i18n.global.t('dictation.browserSilent')))
+      // Not yet asked to stop where it never reported that it listens.
+      if (!ending) listener.stop()
       finishListening(listener)
     }, RECOGNITION_ANSWER_MILLISECONDS)
   }
 
   /** Ends the browser's dictation, whether or not its recognition reported the end: nothing it says later counts.
-   * The recognition is stopped, not aborted, and left to end by itself: after an abort while it was still
-   * stopping, a tablet refused every further start (not-allowed). */
+   * A recognition still running is not aborted but left to end by itself; until then no new one starts. */
   function finishListening(listener: SpeechRecognitionLike): void {
     window.clearTimeout(answerLimit)
-    listener.onstart = listener.onresult = listener.onerror = listener.onend = null
-    listener.stop()
+    listener.onstart = listener.onresult = listener.onerror = null
+    listener.onend = recognitionRunning.value ? recognitionEnded : null
+    if (recognitionRunning.value) endLimit = window.setTimeout(recognitionEnded, RECOGNITION_END_MILLISECONDS)
     recognition = null
     starting = false
     state.value = 'idle'
@@ -205,11 +237,12 @@ export function createRecorder(
   async function startListening(): Promise<void> {
     if (BrowserRecognition === undefined) return
     await soundStart()
-    const listener = new BrowserRecognition()
+    const listener = (sharedRecognition ??= createRecognition(BrowserRecognition))
     listener.lang = language.value
     listener.continuous = true
     listener.interimResults = false
     listener.onstart = () => {
+      trace('start', `ending=${ending}`)
       // Also reported after a restart, which a stop may have overtaken: then the end is still awaited.
       if (ending) return
       window.clearTimeout(answerLimit)
@@ -217,6 +250,7 @@ export function createRecorder(
       state.value = 'listening'
     }
     listener.onresult = (event) => {
+      trace('result', `from=${event.resultIndex} count=${event.results.length}`)
       for (let index = event.resultIndex; index < event.results.length; index++) {
         const result = event.results[index]
         if (result.isFinal) heard.push(result[0].transcript.trim())
@@ -242,12 +276,15 @@ export function createRecorder(
           onError(error)
         }
       }
+      recognitionEnded()
       finishListening(listener)
     }
     ending = false
     interrupted = false
     cancelled = false
+    trace('call start', language.value)
     listener.start()
+    recognitionRunning.value = true
     recognition = listener
     starting = true
     awaitAnswer(listener)
@@ -271,11 +308,12 @@ export function createRecorder(
 
   /** Microphone button: the engine chosen (the browser's recognition without a service). */
   function toggleMicrophone(): void {
-    if (starting) return
+    if (starting || (engine.value === 'browser' && state.value === 'idle' && recognitionRunning.value)) return
     if (state.value === 'listening' && recognition) {
       ending = true
       // Shown as at work until the browser has ended: it may take a while, and some never answer.
       state.value = 'transcribing'
+      trace('call stop')
       recognition.stop()
       if (heard.length > 0) settle(recognition)
       else awaitAnswer(recognition)
@@ -291,12 +329,17 @@ export function createRecorder(
     ending = true
     // Its tone once the microphone is closed (endRecording, finishListening).
     if (state.value === 'recording') endRecording()
-    else if (recognition) finishListening(recognition)
+    else if (recognition) {
+      trace('cancel')
+      recognition.stop()
+      finishListening(recognition)
+    }
   }
 
   return {
     snapshot: () => ({
-      state: state.value,
+      // Busy as long as the browser's recognition of the dictation before has not ended.
+      state: state.value === 'idle' && engine.value === 'browser' && recognitionRunning.value ? 'transcribing' : state.value,
       device: device.value,
       engine: engine.value,
       microphone: microphone.value,
