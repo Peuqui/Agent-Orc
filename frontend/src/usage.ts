@@ -33,14 +33,6 @@ export function elapsedPercent(window: string, resetsAt: number, now: number): n
   return Math.min(100, Math.max(0, (1 - (resetsAt - now) / length) * 100))
 }
 
-/** A usage split at the time that is over: what keeps pace with the window and what is ahead of
- * it, i.e. used up faster than the limit lasts. */
-export function paceSplit(percent: number, elapsed: number): { within: number; ahead: number } {
-  const used = Math.min(100, percent)
-  const within = Math.min(used, elapsed)
-  return { within, ahead: used - within }
-}
-
 /** Colour classes for a usage level: bar (background), text and ring (SVG stroke). */
 export function usageTone(level: UsageLevel): { bar: string; text: string; ring: string } {
   if (level === 'critical') {
