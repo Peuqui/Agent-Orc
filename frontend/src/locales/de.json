@@ -256,7 +256,8 @@
     "transcribing": "Wird transkribiert …",
     "retry": "Erneut",
     "retryHint": "Die letzte Aufnahme noch einmal an die STT-Suite schicken (vorher ggf. auf CPU umschalten)",
-    "browserSilent": "Die Spracherkennung des Browsers antwortet nicht. In den Einstellungen beim Diktat lässt sich die STT-Suite wählen.",
+    "browserSilent": "Die Spracherkennung des Browsers antwortet nicht.",
+    "browserRefused": "Der Browser hat das Mikrofon oder seine Spracherkennung verweigert.",
     "microphoneMissing": "Das gewählte Mikrofon ist gerade nicht da. Wähle in den Einstellungen beim Diktat ein anderes."
   },
   "quota": {

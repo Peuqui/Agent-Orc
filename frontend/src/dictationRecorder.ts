@@ -33,6 +33,8 @@ const speechWindow = window as unknown as {
 // Chrome has it (sending the audio to Google), Firefox does not.
 const BrowserRecognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition
 export const hasBrowserRecognition = BrowserRecognition !== undefined
+// The browser's error codes for a refusal (the microphone, or its recognition service), shown in words.
+const REFUSALS = ['not-allowed', 'service-not-allowed']
 // How long the browser's recognition may take to report that it listens (the first time it also asks for the
 // microphone) or that it ended. Some report neither, and the button stayed red for good (Android 10 tablet).
 const RECOGNITION_ANSWER_MILLISECONDS = 10_000
@@ -215,7 +217,7 @@ export function createRecorder(
       if (event.error === 'no-speech') return
       ending = true
       interrupted = true
-      onError(new Error(event.error))
+      onError(new Error(REFUSALS.includes(event.error) ? i18n.global.t('dictation.browserRefused') : event.error))
     }
     listener.onend = () => {
       if (!ending) {
@@ -261,6 +263,8 @@ export function createRecorder(
     if (starting) return
     if (state.value === 'listening' && recognition) {
       ending = true
+      // Shown as at work until the browser has ended: it may take a while, and some never answer.
+      state.value = 'transcribing'
       recognition.stop()
       awaitAnswer(recognition)
     } else if (state.value === 'idle' && engine.value === 'browser') startListening().catch(onError)

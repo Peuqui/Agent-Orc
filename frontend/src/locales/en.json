@@ -256,7 +256,8 @@
     "transcribing": "Transcribing …",
     "retry": "Retry",
     "retryHint": "Send the last recording to the STT-Suite again (switch to CPU first if needed)",
-    "browserSilent": "The browser's speech recognition does not answer. The STT-Suite can be chosen in the settings under dictation.",
+    "browserSilent": "The browser's speech recognition does not answer.",
+    "browserRefused": "The browser refused the microphone or its speech recognition.",
     "microphoneMissing": "The chosen microphone is not there right now. Choose another one in the settings under dictation."
   },
   "quota": {
