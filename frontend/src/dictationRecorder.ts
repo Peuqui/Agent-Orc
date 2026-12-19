@@ -15,6 +15,7 @@ interface SpeechRecognitionLike {
   lang: string
   continuous: boolean
   interimResults: boolean
+  onstart: (() => void) | null
   onresult: ((event: { resultIndex: number; results: SpeechResults }) => void) | null
   onerror: ((event: { error: string }) => void) | null
   onend: (() => void) | null
@@ -32,6 +33,9 @@ const speechWindow = window as unknown as {
 // Chrome has it (sending the audio to Google), Firefox does not.
 const BrowserRecognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition
 export const hasBrowserRecognition = BrowserRecognition !== undefined
+// How long the browser's recognition may take to report that it listens (the first time it also asks for the
+// microphone) or that it ended. Some report neither, and the button stayed red for good (Android 10 tablet).
+const RECOGNITION_ANSWER_MILLISECONDS = 10_000
 
 export interface Microphone {
   id: string
@@ -88,7 +92,10 @@ export function createRecorder(
   let interrupted = false
   // Set by cancel(): what was recorded or heard is thrown away, not transcribed.
   let cancelled = false
-  // The start tone sounds before the microphone opens: a press meanwhile changes nothing.
+  // Runs while an answer of the browser's recognition (listening, ended) is awaited.
+  let answerLimit: number | undefined
+  // The start tone sounds before the microphone opens: a press meanwhile changes nothing. The same while the
+  // browser's recognition has not yet reported that it listens.
   let starting = false
   let heard: string[] = []
   // What the microphone uses; null until the server's settings have arrived.
@@ -160,6 +167,29 @@ export function createRecorder(
     }
   }
 
+  function awaitAnswer(listener: SpeechRecognitionLike): void {
+    window.clearTimeout(answerLimit)
+    answerLimit = window.setTimeout(() => {
+      interrupted = true
+      onError(new Error(i18n.global.t('dictation.browserSilent')))
+      finishListening(listener)
+    }, RECOGNITION_ANSWER_MILLISECONDS)
+  }
+
+  /** Ends the browser's dictation, whether or not its recognition reported the end: nothing it says later counts. */
+  function finishListening(listener: SpeechRecognitionLike): void {
+    window.clearTimeout(answerLimit)
+    listener.onstart = listener.onresult = listener.onerror = listener.onend = null
+    listener.abort()
+    recognition = null
+    starting = false
+    state.value = 'idle'
+    const text = heard.filter(Boolean).join(' ')
+    heard = []
+    playSignal(cancelled ? 'cancel' : 'stop', dictationSounds.value).catch(onError)
+    if (!cancelled && text) onText(text, interrupted)
+  }
+
   async function startListening(): Promise<void> {
     if (BrowserRecognition === undefined) return
     await soundStart()
@@ -167,16 +197,22 @@ export function createRecorder(
     listener.lang = language.value
     listener.continuous = true
     listener.interimResults = false
+    listener.onstart = () => {
+      // Also reported after a restart, which a stop may have overtaken: then the end is still awaited.
+      if (ending) return
+      window.clearTimeout(answerLimit)
+      starting = false
+      state.value = 'listening'
+    }
     listener.onresult = (event) => {
       for (let index = event.resultIndex; index < event.results.length; index++) {
         const result = event.results[index]
         if (result.isFinal) heard.push(result[0].transcript.trim())
       }
     }
-    // "no-speech" is a silence before anything was said: it ends like any other silence. "aborted" follows a
-    // cancel (abort()).
+    // "no-speech" is a silence before anything was said: it ends like any other silence.
     listener.onerror = (event) => {
-      if (event.error === 'no-speech' || cancelled) return
+      if (event.error === 'no-speech') return
       ending = true
       interrupted = true
       onError(new Error(event.error))
@@ -185,6 +221,7 @@ export function createRecorder(
       if (!ending) {
         try {
           listener.start()
+          awaitAnswer(listener)
           return
         } catch (error) {
           // Some browsers start only from a tap (Safari), which the restart is not: the dictation ends here.
@@ -192,19 +229,15 @@ export function createRecorder(
           onError(error)
         }
       }
-      recognition = null
-      state.value = 'idle'
-      const text = heard.filter(Boolean).join(' ')
-      heard = []
-      playSignal(cancelled ? 'cancel' : 'stop', dictationSounds.value).catch(onError)
-      if (!cancelled && text) onText(text, interrupted)
+      finishListening(listener)
     }
-    recognition = listener
     ending = false
     interrupted = false
     cancelled = false
     listener.start()
-    state.value = 'listening'
+    recognition = listener
+    starting = true
+    awaitAnswer(listener)
   }
 
   /** Closes the microphone at once and then sounds the end (or cancel): the tone need not wait for the recorder
@@ -226,9 +259,10 @@ export function createRecorder(
   /** Microphone button: the engine chosen (the browser's recognition without a service). */
   function toggleMicrophone(): void {
     if (starting) return
-    if (state.value === 'listening') {
+    if (state.value === 'listening' && recognition) {
       ending = true
-      recognition?.stop()
+      recognition.stop()
+      awaitAnswer(recognition)
     } else if (state.value === 'idle' && engine.value === 'browser') startListening().catch(onError)
     else if (state.value === 'recording') endRecording()
     else if (state.value === 'idle') startRecording().catch(onError)
@@ -239,9 +273,9 @@ export function createRecorder(
     if (!active.value) return
     cancelled = true
     ending = true
-    // Its tone once the microphone is closed (endRecording, onend).
+    // Its tone once the microphone is closed (endRecording, finishListening).
     if (state.value === 'recording') endRecording()
-    else recognition?.abort()
+    else if (recognition) finishListening(recognition)
   }
 
   return {
