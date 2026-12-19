@@ -17,6 +17,30 @@ export function contextLevel(percent: number, handoverDue: boolean): UsageLevel 
   return percent >= CONTEXT_WARN_PERCENT ? 'warn' : 'normal'
 }
 
+const SECONDS_PER_HOUR = 3600
+const HOURS_PER_DAY = 24
+// The length of each account window Claude reports; it tells only when a window ends.
+const QUOTA_WINDOW_SECONDS: Record<string, number> = {
+  five_hour: 5 * SECONDS_PER_HOUR,
+  seven_day: 7 * HOURS_PER_DAY * SECONDS_PER_HOUR,
+}
+
+/** How much of an account window's time is over, 0 to 100; undefined for a window of unknown
+ * length. `resetsAt` and `now` in Unix seconds. */
+export function elapsedPercent(window: string, resetsAt: number, now: number): number | undefined {
+  const length = QUOTA_WINDOW_SECONDS[window]
+  if (!length) return undefined
+  return Math.min(100, Math.max(0, (1 - (resetsAt - now) / length) * 100))
+}
+
+/** A usage split at the time that is over: what keeps pace with the window and what is ahead of
+ * it, i.e. used up faster than the limit lasts. */
+export function paceSplit(percent: number, elapsed: number): { within: number; ahead: number } {
+  const used = Math.min(100, percent)
+  const within = Math.min(used, elapsed)
+  return { within, ahead: used - within }
+}
+
 /** Colour classes for a usage level: bar (background), text and ring (SVG stroke). */
 export function usageTone(level: UsageLevel): { bar: string; text: string; ring: string } {
   if (level === 'critical') {

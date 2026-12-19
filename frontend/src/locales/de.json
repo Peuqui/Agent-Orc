@@ -267,7 +267,8 @@
       "five_hour": "5 Std.",
       "seven_day": "Woche"
     },
-    "reset": "Reset {when}"
+    "reset": "Reset {when}",
+    "until": "bis {when}"
   },
   "workspace": {
     "close": "Tab schließen",

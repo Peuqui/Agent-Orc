@@ -3,8 +3,9 @@ import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { QuotaWindow } from '../api'
 import { useSessions } from '../composables/useSessions'
+import { useNow } from '../composables/useNow'
 import { formatMoment } from '../format'
-import { quotaLevel } from '../usage'
+import { elapsedPercent, quotaLevel } from '../usage'
 import UsageBar from './UsageBar.vue'
 import UsageMeter from './UsageMeter.vue'
 
@@ -15,6 +16,14 @@ const { quotas } = useSessions()
 const reported = computed(() => quotas.value.filter((quota) => Object.keys(quota.windows).length > 0))
 const { t, te, locale } = useI18n()
 const MILLISECONDS_PER_SECOND = 1000
+const now = useNow()
+
+// A used up limit says on the ring itself until when (a phone has no hover).
+function untilNote(window: QuotaWindow): string | undefined {
+  if (Math.round(window.used_percentage) < 100) return undefined
+  const when = formatMoment(new Date(window.resets_at * MILLISECONDS_PER_SECOND), locale.value)
+  return t('quota.until', { when })
+}
 
 function windowLabel(name: string): string {
   return te(`quota.${name}`) ? t(`quota.${name}`) : name
@@ -92,6 +101,7 @@ function detail(window: QuotaWindow): string {
           :label="windowLabel(String(name))"
           :percent="usage.used_percentage"
           :reset="resetText(usage)"
+          :elapsed="elapsedPercent(String(name), usage.resets_at, now)"
         />
       </div>
       <div v-if="!barsFit" class="flex divide-x divide-line-strong">
@@ -102,6 +112,8 @@ function detail(window: QuotaWindow): string {
           room-of="container"
           :percent="usage.used_percentage"
           :level="quotaLevel(usage.used_percentage)"
+          :elapsed="elapsedPercent(String(name), usage.resets_at, now)"
+          :note="untilNote(usage)"
           :title="`${windowLabel(String(name))}: ${detail(usage)}`"
           :detail="`${shortLabel(String(name))} ${Math.round(usage.used_percentage)} %`"
         />
