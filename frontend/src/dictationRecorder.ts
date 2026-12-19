@@ -16,6 +16,7 @@ interface SpeechRecognitionLike {
   continuous: boolean
   interimResults: boolean
   onstart: (() => void) | null
+  onaudiostart: (() => void) | null
   addEventListener(type: string, listener: (event: { error?: string }) => void): void
   onresult: ((event: { resultIndex: number; results: SpeechResults }) => void) | null
   onerror: ((event: { error: string }) => void) | null
@@ -222,7 +223,7 @@ export function createRecorder(
    * A recognition still running is not aborted but left to end by itself; until then no new one starts. */
   function finishListening(listener: SpeechRecognitionLike): void {
     window.clearTimeout(answerLimit)
-    listener.onstart = listener.onresult = listener.onerror = null
+    listener.onstart = listener.onaudiostart = listener.onresult = listener.onerror = null
     listener.onend = recognitionRunning.value ? recognitionEnded : null
     if (recognitionRunning.value) endLimit = window.setTimeout(recognitionEnded, RECOGNITION_END_MILLISECONDS)
     recognition = null
@@ -241,8 +242,10 @@ export function createRecorder(
     listener.lang = language.value
     listener.continuous = true
     listener.interimResults = false
-    listener.onstart = () => {
-      trace('start', `ending=${ending}`)
+    listener.onstart = () => trace('start', `ending=${ending}`)
+    // Red only once the microphone is open: "start" comes seconds earlier on a tablet, and what was said
+    // in between was lost.
+    listener.onaudiostart = () => {
       // Also reported after a restart, which a stop may have overtaken: then the end is still awaited.
       if (ending) return
       window.clearTimeout(answerLimit)
