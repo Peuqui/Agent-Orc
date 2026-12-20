@@ -4,10 +4,11 @@ import { jogTrackWidth, TOUCH_POINTER_QUERY } from './jog/sizes'
 // giving an input field the focus by itself would open the on-screen keyboard.
 export const TOUCH_FIRST = window.matchMedia(TOUCH_POINTER_QUERY)
 
-// Phone-sized screens (below Tailwind's md): the workspace shows one column at a time there.
+// Phone-sized screens (below Tailwind's md, set to the same width in style.css): the workspace shows one column
+// at a time there. Below a tablet's 800 pixels by a margin, so a display size of 80 or 85 % (750, 706) has room.
 // Measured on the browser window, also inside a workspace column (an iframe of the same
 // origin): a narrow column on a computer is no phone.
-export const PHONE_WIDTH = (window.top ?? window).matchMedia('(max-width: 767px)')
+export const PHONE_WIDTH = (window.top ?? window).matchMedia('(max-width: 699px)')
 
 // Room for the workspace tabs in one row even with a single column: tablets held upright (about
 // 600 CSS pixels wide), not phones (about 440, measured on a Realme GT Neo2 at 1080 px).

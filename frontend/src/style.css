@@ -2,6 +2,9 @@
 @import "./theme.css";
 
 @theme {
+  /* Below it is a phone's layout; the same width as PHONE_WIDTH (device.ts). */
+  --breakpoint-md: 43.75rem;
+
   /* The spinner while an agent works turns in four steps a turn rather than smoothly: it shows
      the work just as well, and the browser draws a frame per step instead of one per refresh of
      the display (measured 27.10.2026 with four workspace columns: about a quarter of the page's
