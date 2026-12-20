@@ -117,6 +117,8 @@ def test_rate_limits_take_each_window_from_every_report() -> None:
     assert claude_rate_limits(NOW) is None
     later = NOW + 3600
     week = NOW + 86400
+    resting = {"seven_day": {"used_percentage": 86, "resets_at": week}}
+    store_status("b-2", {**claude_status(1, None), "rate_limits": resting})
     # A working session: both windows, the current figures.
     touch(
         store_status(
@@ -153,6 +155,21 @@ def test_rate_limits_take_each_window_from_every_report() -> None:
     }
     # In Claude's order, though the resting session's report (week only) is the newest.
     assert list(limits or {}) == ["five_hour", "seven_day"]
+
+
+def test_rate_limits_follow_a_figure_that_fell() -> None:
+    week = NOW + 86400
+
+    def report(session_id: str, used: int) -> None:
+        window = {"used_percentage": used, "resets_at": week}
+        store_status(session_id, {**claude_status(1, None), "rate_limits": {"seven_day": window}})
+
+    report("resting", 99)
+    # A new plan: the working session is told a lower figure for the same window.
+    report("working", 99)
+    report("working", 0)
+    report("resting", 99)
+    assert claude_rate_limits(NOW) == {"seven_day": {"used_percentage": 0, "resets_at": week}}
 
 
 def test_rate_limits_drop_windows_that_have_ended() -> None:

@@ -26,6 +26,7 @@ own activity, which handover, model changes and the like rest on.
 
 import json
 import re
+import time
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -235,8 +236,20 @@ def subagents_after_look(
 
 
 def store_status(session_id: str, status: dict[str, Any]) -> Path:
-    """Store the latest status document of a session."""
-    return write_atomically(status_file(session_id), json.dumps(status))
+    """Store the latest status document of a session. Each usage window in it is marked with the
+    time this session's figures for it last changed: that is how old they are, however often a
+    resting session redraws its status line (see claude_rate_limits)."""
+    path = status_file(session_id)
+    previous = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    known = previous.get("rate_limits") or {}
+    windows = {}
+    for name, window in (status.get("rate_limits") or {}).items():
+        before = known.get(name, {})
+        same = all(before.get(key) == window[key] for key in ("used_percentage", "resets_at"))
+        windows[name] = {**window, "changed_at": before["changed_at"] if same else time.time()}
+    if windows:
+        status = {**status, "rate_limits": windows}
+    return write_atomically(path, json.dumps(status))
 
 
 def status_line(status: dict[str, Any]) -> str:
@@ -297,11 +310,13 @@ def claude_rate_limits(now: float) -> dict[str, Any] | None:
     None while none reports a window that is still running.
 
     Each session reports what Claude last told it, so a resting one keeps an old state: a window
-    that has ended since, or a lower figure for the current one. Taking only the newest report let
-    the chips jump when a resting session refreshed its status line (07.12.2026: the five-hour
-    window vanished and the week fell from 89 to 86 %). So per window: only reports whose window
-    has not ended, of those the current one (latest reset), and the highest figure in it, since
-    usage within a window only grows. ``now`` is the caller's clock (the app's, faked in tests).
+    that has ended since, or an old figure for the current one. Taking only the newest report file
+    let the chips jump when a resting session refreshed its status line (07.12.2026: the five-hour
+    window vanished and the week fell from 89 to 86 %). So per window: of the reports whose window
+    has not ended, the figure that changed last (store_status). Not the highest one: usage also
+    falls within a window, when the plan changes (20.12.2026: a new plan reset the week to 0 %
+    while resting sessions still said 99 %). ``now`` is the caller's clock (the app's, faked in
+    tests).
 
     The windows keep Claude's own order (five hours before the week), taken from the newest report
     that names the most of them: the order of the files said nothing and let the chips swap places
@@ -316,19 +331,14 @@ def claude_rate_limits(now: float) -> dict[str, Any] | None:
         for name, window in limits.items():
             if window["resets_at"] <= now:
                 continue
-            known = current.get(name)
-            if (
-                known is None
-                or window["resets_at"] > known["resets_at"]
-                or (
-                    window["resets_at"] == known["resets_at"]
-                    and window["used_percentage"] > known["used_percentage"]
-                )
-            ):
-                current[name] = dict(window)
+            if name not in current or window["changed_at"] > current[name]["changed_at"]:
+                current[name] = window
     ranked = [name for name in order if name in current]
     ranked += [name for name in current if name not in order]
-    return {name: current[name] for name in ranked} or None
+    return {
+        name: {key: value for key, value in current[name].items() if key != "changed_at"}
+        for name in ranked
+    } or None
 
 
 # Per agent profile setting "quota": where the usage limits of that agent come from.
