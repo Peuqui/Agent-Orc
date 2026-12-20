@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from unittest.mock import patch
 
 import gguf
 import pytest
@@ -10,6 +11,7 @@ from agent_orc.llama_swap import (
     LlamaSwapError,
     detect_levels,
     embedding_models,
+    gguf_template,
     model_path,
     model_ttl,
     template_levels,
@@ -174,6 +176,19 @@ def test_a_gguf_file_has_the_levels_of_the_template_it_carries(tmp_path: Path) -
     )
     assert template_levels(config, "glm") == ["low", "high", "max"]
     assert template_levels(config, "instruct") == []
+
+
+def test_a_gguf_file_is_read_once_until_it_changes(tmp_path: Path) -> None:
+    # Reading parses the whole header (the vocabulary too): the catalog, rebuilt every minute,
+    # kept a core busy with it.
+    path = gguf_file(tmp_path / "glm.gguf", GLM53)
+    with patch("agent_orc.llama_swap.gguf.GGUFReader", wraps=gguf.GGUFReader) as reader:
+        assert gguf_template(path) == GLM53
+        assert gguf_template(path) == GLM53
+        assert reader.call_count == 1
+        gguf_file(path, "changed")
+        assert gguf_template(path) == "changed"
+        assert reader.call_count == 2
 
 
 def test_a_model_that_is_not_there_or_no_gguf_file_is_said(tmp_path: Path) -> None:

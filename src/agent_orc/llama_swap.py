@@ -14,6 +14,7 @@ sends a level, so a level the model takes counts even when it changes nothing (D
 its plain thinking, beside max).
 """
 
+import functools
 import json
 import re
 import shlex
@@ -182,7 +183,16 @@ def detect_levels(template: str) -> list[str]:
 
 
 def gguf_template(path: Path) -> str:
-    """The template a GGUF file carries; empty when it carries none."""
+    """The template a GGUF file carries; empty when it carries none. Reading it parses the whole
+    file's header in Python, the vocabulary included (about 2 s CPU a model, 54 s for the 27 of
+    the catalog, which the server rebuilds every minute): kept per file and its state."""
+    status = path.stat()
+    return _gguf_template_of(path, status.st_mtime_ns, status.st_size)
+
+
+@functools.cache
+def _gguf_template_of(path: Path, modified_ns: int, size: int) -> str:
+    # modified_ns and size only key the cache: a replaced file is read again.
     try:
         field = gguf.GGUFReader(path).fields.get(GGUF_TEMPLATE_FIELD)
     except (OSError, ValueError) as error:
