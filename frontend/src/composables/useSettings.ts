@@ -27,6 +27,12 @@ export const MIN_CONTROLS_SCALE = 70
 export const MAX_CONTROLS_SCALE = 250
 export const CONTROLS_SCALE_STEP = 10
 
+// Size of everything on a touch device, in percent (viewport.ts).
+export const DEFAULT_DISPLAY_SCALE = 100
+export const MIN_DISPLAY_SCALE = 50
+export const MAX_DISPLAY_SCALE = 150
+export const DISPLAY_SCALE_STEP = 5
+
 // Noto Sans Symbols 2 follows each font for the symbols Claude Code draws (⏵ ⏺ ● ✻ ⎿), which
 // the monospace fonts lack; also shipped with the app (OFL), as phones often have none.
 const SYMBOLS = '"Noto Sans Symbols 2"'
@@ -82,6 +88,8 @@ const viewFontSize = setting('agent-orc-view-font-size', DEFAULT_FONT_SIZE, Numb
 const pinQuestion = setting('agent-orc-pin-question', !PHONE_WIDTH.matches, (stored) => stored === 'true')
 /** Size of the controls of this device in percent (see DEFAULT_CONTROLS_SCALE). */
 const controlsScale = setting('agent-orc-controls-scale', DEFAULT_CONTROLS_SCALE, Number)
+/** Display size of this device in percent (see DEFAULT_DISPLAY_SCALE). */
+const displayScale = setting('agent-orc-display-scale', DEFAULT_DISPLAY_SCALE, Number)
 const terminalFont = setting<TerminalFont>(
   'agent-orc-terminal-font',
   'jetbrains',
@@ -190,6 +198,14 @@ function stepControlsScale(direction: number): void {
   )
 }
 
+/** The display size; from the settings. */
+function stepDisplayScale(direction: number): void {
+  displayScale.value = Math.min(
+    MAX_DISPLAY_SCALE,
+    Math.max(MIN_DISPLAY_SCALE, displayScale.value + direction * DISPLAY_SCALE_STEP),
+  )
+}
+
 export function useSettings() {
   return {
     scrollLines,
@@ -200,6 +216,8 @@ export function useSettings() {
     stepViewFontSize,
     controlsScale,
     stepControlsScale,
+    displayScale,
+    stepDisplayScale,
     pinQuestion,
     terminalFont,
     dictationSendsAtOnce,

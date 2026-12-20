@@ -10,7 +10,8 @@ import AppIcon from './components/AppIcon.vue'
 import SettingsSync from './components/SettingsSync.vue'
 import ToastList from './components/ToastList.vue'
 import UpdateBanner from './components/UpdateBanner.vue'
-import { COLUMN_TAB } from './device'
+import { COLUMN_TAB, TOUCH_DEVICE } from './device'
+import { viewportContent } from './viewport'
 import { useCodeCopy } from './composables/useCodeCopy'
 import { sharedSettings } from './composables/useSharedSettings'
 import { useSettings } from './composables/useSettings'
@@ -22,7 +23,7 @@ const { startPolling, stopPolling, loadProfiles } = useSessions()
 const toast = useToast()
 // The controls' size reaches the stylesheet as a variable (`.controls-zoom`); each document of a
 // workspace (its columns are iframes) sets its own from the shared setting.
-const { controlsScale } = useSettings()
+const { controlsScale, displayScale } = useSettings()
 watch(controlsScale, (percent) => document.documentElement.style.setProperty('--controls-zoom', String(percent / 100)), {
   immediate: true,
 })
@@ -73,6 +74,19 @@ watch(authenticated, (isAuthenticated) => {
 })
 // The page at the top of the tab, not a workspace column's.
 const TOP_PAGE = window.self === window.top
+
+// The display size belongs to the page at the top: the columns' iframes are laid out inside it. Again after a
+// rotation, which changes the screen's width.
+if (TOP_PAGE && TOUCH_DEVICE) {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')!
+  const original = meta.content
+  const applyDisplayScale = (): void => {
+    const content = viewportContent(original, displayScale.value, window.screen.width)
+    if (meta.content !== content) meta.content = content
+  }
+  watch(displayScale, applyDisplayScale, { immediate: true })
+  window.addEventListener('resize', applyDisplayScale)
+}
 </script>
 
 <template>

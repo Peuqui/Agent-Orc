@@ -10,11 +10,12 @@ import {
   type TerminalFont,
   useSettings,
 } from '../../composables/useSettings'
+import { TOUCH_DEVICE } from '../../device'
 
 // What depends on the device itself (its screen, its mouse or finger), kept in the browser: the fonts, the
 // scrolling, the line spacing; and the arrangement of the extra keys (its editor opens from here).
 defineEmits<{ keys: [] }>()
-const { scrollLines, lineHeight, fontSize, stepFontSize, viewFontSize, stepViewFontSize, controlsScale, stepControlsScale, pinQuestion, terminalFont } = useSettings()
+const { scrollLines, lineHeight, fontSize, stepFontSize, viewFontSize, stepViewFontSize, controlsScale, stepControlsScale, displayScale, stepDisplayScale, pinQuestion, terminalFont } = useSettings()
 const FONT_NAMES: Record<TerminalFont, string> = { jetbrains: 'JetBrains Mono', system: 'System' }
 const { locale } = useI18n()
 
@@ -31,6 +32,15 @@ function changeScrollLines(delta: number): void {
 
 <template>
   <div>
+    <div class="flex items-center justify-between gap-2 text-sm text-soft">
+      <span>{{ $t('settings.displayScale') }}</span>
+      <div class="flex items-center gap-1">
+        <button class="btn-icon size-7 disabled:opacity-40" :disabled="!TOUCH_DEVICE" :aria-label="$t('settings.less')" @click="stepDisplayScale(-1)">−</button>
+        <span class="w-12 text-center tabular-nums">{{ displayScale }} %</span>
+        <button class="btn-icon size-7 disabled:opacity-40" :disabled="!TOUCH_DEVICE" :aria-label="$t('settings.more')" @click="stepDisplayScale(1)">+</button>
+      </div>
+    </div>
+    <p class="mt-1 mb-3 text-xs text-hint">{{ $t(TOUCH_DEVICE ? 'settings.displayScaleHint' : 'settings.displayScaleNoTouch') }}</p>
     <div class="flex items-center justify-between gap-2 text-sm text-soft">
       <span>{{ $t('settings.font') }}</span>
       <div class="flex overflow-hidden rounded-md border border-line-strong text-xs">

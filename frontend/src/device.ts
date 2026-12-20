@@ -20,3 +20,6 @@ export const COLUMN_TAB = window.self === window.top ? null : (window.frameEleme
 // Track width in pixels of the jog (scroll strip) at the right edge of a terminal or an answers
 // list (sizes shared with the other programs in jog/sizes.ts). Things laid over the list keep clear of it.
 export const JOG_TRACK_WIDTH_PX = jogTrackWidth(TOUCH_FIRST.matches)
+
+/** Operated by finger: its browser follows the viewport meta tag (viewport.ts). */
+export const TOUCH_DEVICE = window.matchMedia('(pointer: coarse)').matches
