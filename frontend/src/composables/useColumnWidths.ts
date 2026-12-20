@@ -45,7 +45,7 @@ export function useColumnWidths(
   }
 
   const gridStyle = computed(() => ({
-    gridTemplateColumns: workspace.value.tabs.map((id) => `calc(100cqw * ${widthShare(id)})`).join(' '),
+    gridTemplateColumns: workspace.value.tabs.map((id) => `${100 * widthShare(id)}%`).join(' '),
   }))
 
   /** Sets the width of all columns: N of them fill the screen; individual widths are dropped. */

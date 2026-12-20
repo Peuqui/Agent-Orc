@@ -504,14 +504,14 @@ function deleteThis(): void {
 
       <p v-if="ready && workspace.tabs.length === 0" class="p-6 text-center text-dim">{{ $t('workspace.empty') }}</p>
 
-      <!-- One scrolling row; 100cqw is its width, so N columns fill it exactly. -->
+      <!-- One scrolling row; the grid is as wide as it, so N columns (percentages) fill it exactly. Not in container
+           units (cqw): an older phone's Chrome (101) does not know them. -->
       <div
         ref="row"
         class="min-h-0 flex-1 overflow-x-auto"
         @scroll.passive="rememberScroll"
         @scrollend="activateColumnInView"
         :class="{ 'snap-x snap-mandatory': widths.resize.value === null, '[scrollbar-width:none]': phone }"
-        style="container-type: inline-size"
       >
         <div
           class="grid h-full grid-rows-[auto_minmax(0,1fr)] [--divider-width:0.5rem] pointer-coarse:[--divider-width:1.125rem]"
