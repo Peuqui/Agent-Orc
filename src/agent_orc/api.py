@@ -2003,6 +2003,9 @@ def create_app(
             return False
         return session_busy(session) and not awaits_answer(session.id)
 
+    def push_reset(labels: str, text: str) -> None:
+        deliver(agent_message("reset", "", labels, text), config.push)
+
     usage_watcher = (
         UsageWatcher(
             config.usage,
@@ -2010,6 +2013,7 @@ def create_app(
             sessions.list,
             takes_usage_notice,
             type_line,
+            push_reset,
         )
         if config.usage
         else None

@@ -11,6 +11,7 @@ const PUSH_TEXTS = {
     handover_done: '{folder}: Übergabe liegt vor',
     limited: '{folder}: Limit erreicht',
     unsent: '{folder}: geplanter Prompt nicht gesendet',
+    reset: '{folder} verfällt bald',
   },
   en: {
     done: '{folder} is done',
@@ -20,6 +21,7 @@ const PUSH_TEXTS = {
     handover_done: '{folder}: handover written',
     limited: '{folder}: usage limit reached',
     unsent: '{folder}: scheduled prompt not sent',
+    reset: '{folder} lapses soon',
   },
 }
 

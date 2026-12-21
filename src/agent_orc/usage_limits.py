@@ -1,5 +1,6 @@
 """The Claude account's usage limits for the agents: a file any session reads without cost, and a
-notice typed into working sessions when a limit runs full or a reset is about to lapse.
+notice typed into working sessions when a limit runs full or a reset is about to lapse. Of such a
+reset the user hears as well, by a push message to the devices.
 
 The figures come from Claude Code itself (`claude -p` with the control request `get_usage`, what
 its /usage shows): no tokens, and the account's credentials stay with Claude Code. Unlike the
@@ -34,6 +35,7 @@ logger = logging.getLogger(__name__)
 USAGE_FILE = "usage.json"
 HISTORY_FILE = "usage-history.jsonl"
 TOLD_FILE = "usage-told.json"
+PUSHED_FILE = "usage-pushed.json"
 RESETS_FILE = "usage-resets.yaml"  # in the config directory
 REQUEST_ID = "usage"
 REQUEST = {
@@ -261,6 +263,7 @@ class UsageWatcher:
         list_sessions: Callable[[], list[AgentSession]],
         is_working: Callable[[AgentSession], bool],
         type_line: Callable[[str, str], None],
+        push_reset: Callable[[str, str], None],
         ask: Callable[[UsageConfig], str] = ask_claude,
         clock: Callable[[], float] = time.time,
     ) -> None:
@@ -269,6 +272,7 @@ class UsageWatcher:
         self._list_sessions = list_sessions
         self._is_working = is_working
         self._type_line = type_line
+        self._push_reset = push_reset
         self._ask = ask
         self._clock = clock
         self._failing = False
@@ -288,6 +292,7 @@ class UsageWatcher:
         history = self._add_to_history(limits, now)
         usage = describe(limits, extras, history, now, self._config.rate_hours)
         write_atomically(state_dir() / USAGE_FILE, json.dumps(usage, ensure_ascii=False, indent=1))
+        self._remind_user(extras, usage["line"], now)
         self._tell(limits, extras, usage["line"], now)
 
     def _note_failure(self, message: str) -> None:
@@ -309,6 +314,27 @@ class UsageWatcher:
         history.append({"at": round(now), "percent": {li.key: li.percent for li in limits}})
         write_atomically(path, "".join(json.dumps(sample) + "\n" for sample in history))
         return history
+
+    def _remind_user(self, extras: Extras, line: str, now: float) -> None:
+        """A push message at each of the hours before a reset lapses, for as long as it is listed;
+        one for all resets due, as a second one would replace the first on the device."""
+        path = state_dir() / PUSHED_FILE
+        pushed = set(json.loads(path.read_text(encoding="utf-8")) if path.is_file() else [])
+        holding, due = set(), []
+        for reset in extras.resets:
+            left = (_begins(reset.expires) - now) / HOUR
+            keys = {
+                f"{reset.label} {reset.expires.isoformat()} {hours:g}"
+                for hours in self._config.reset_push_hours
+                if left <= hours
+            }
+            holding |= keys
+            if keys - pushed:
+                due.append(reset)
+        if due:
+            ends = ", ".join(f"{reset.label}: {_short_end(reset.expires)}" for reset in due)
+            self._push_reset(", ".join(reset.label for reset in due), f"{ends}\n{line}")
+        write_atomically(path, json.dumps(sorted(holding)))
 
     def _due(self, limits: list[Limit], extras: Extras, now: float) -> list[tuple[set[str], str]]:
         """The notices that hold now: the keys each settles, and its text."""

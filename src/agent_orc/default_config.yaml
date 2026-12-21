@@ -276,6 +276,9 @@ dictation:
 #   # Once, this many hours before a reset in usage-resets.yaml lapses.
 #   reset_notice_hours: 24
 #   reset_text: "Hinweis von Agent-Orc: {count}× „{label}“ verfällt am {expires}. Erinnere den Nutzer daran; löse den Reset nicht selbst ein."
+#   # Push messages to your devices, this many hours before a reset lapses, until you remove it from
+#   # usage-resets.yaml.
+#   reset_push_hours: [24, 12, 4]
 
 # While a running session on a backend with GPU-Orc works, Agent-Orc reports that work to it, so that
 # a hold you handed the cards waits for the answer. Renewed this often (seconds), and GPU-Orc ends

@@ -37,6 +37,7 @@ CONFIG = UsageConfig(
     refilled_text="{label} refilled.",
     reset_notice_hours=24,
     reset_text="{count} {label} until {expires}.",
+    reset_push_hours=[24, 4],
 )
 
 
@@ -75,6 +76,7 @@ class Setup:
         self.sessions = ["a", "b"]
         self.working = ["a"]
         self.typed: list[tuple[str, str]] = []
+        self.pushed: list[tuple[str, str]] = []
         self.extras_file = extras_file
         self.watcher = self.new_watcher()
 
@@ -85,6 +87,7 @@ class Setup:
             lambda: [SimpleNamespace(id=name) for name in self.sessions],  # type: ignore[misc]
             lambda session: session.id in self.working,
             lambda session, line: self.typed.append((session, line)),
+            lambda labels, text: self.pushed.append((labels, text)),
             ask=self.ask,
             clock=lambda: self.now,
         )
@@ -255,6 +258,29 @@ def test_a_reset_about_to_lapse_is_told_once(setup: Setup) -> None:
     usage = read_usage()
     assert usage is not None
     assert "1× Free (bis 24.12.) · 2× Fable (bis 09.03.) · 2x (bis 04.01." in usage["line"]
+
+
+def test_the_user_is_reminded_of_a_reset_at_each_hour_until_it_is_removed(setup: Setup) -> None:
+    setup.working = []
+    setup.extras_file.write_text(
+        "resets:\n- {label: Free, expires: 2026-12-22T22:30:00}\n"
+        "- {label: Week, expires: 2026-12-22T22:45:00}\n- {label: Late, expires: 2027-03-09}\n"
+    )
+    setup.now = datetime(2026, 12, 21, 21, 0).timestamp()
+    setup.poll(10)
+    assert setup.pushed == []
+    setup.poll(10)
+    setup.watcher = setup.new_watcher()
+    setup.poll(10)
+    [(labels, text)] = setup.pushed
+    assert labels == "Free, Week"
+    assert text.startswith("Free: 22.12. 22:30, Week: 22.12. 22:45\n21.12. 23:00: All 10 %")
+    setup.poll(10, hours=19)
+    assert [labels for labels, _ in setup.pushed] == ["Free, Week", "Free, Week"]
+    # Redeemed and removed: no more reminders.
+    setup.extras_file.write_text("")
+    setup.poll(10)
+    assert len(setup.pushed) == 2
 
 
 def test_resets_are_listed_until_their_day_is_over_and_a_broken_file_is_said(
