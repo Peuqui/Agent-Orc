@@ -31,9 +31,7 @@ def test_a_dialog_is_told_by_its_key_hints(dialog: str) -> None:
 
 def test_a_dialog_above_the_input_field_is_seen() -> None:
     offer = (
-        "  Teach auto mode about your environment?\n"
-        "  ❯ 1. Yes\n"
-        "  enter to confirm · esc to cancel"
+        "  Teach auto mode about your environment?\n  ❯ 1. Yes\n  enter to confirm · esc to cancel"
     )
     assert FOOTER is not None
     assert dialog_on_screen(f"✻ Done\n{RULE}\n{offer}\n{INPUT}", FOOTER) == offer.strip("\n")

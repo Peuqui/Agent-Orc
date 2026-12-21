@@ -4431,9 +4431,7 @@ def test_a_message_while_a_request_waits_is_its_answer(client: TestClient, home:
     assert wait_for_text(client, session_id, "danke")
 
 
-def test_a_message_is_not_the_answer_to_a_subagents_request(
-    client: TestClient, home: Path
-) -> None:
+def test_a_message_is_not_the_answer_to_a_subagents_request(client: TestClient, home: Path) -> None:
     session_id = start_shell(client, home / "projects" / "a")
     assert wait_for_text(client, session_id, "READY")
     request = open_request(session_id, {**PUSH_HOOK, "agent_id": "a993"})
