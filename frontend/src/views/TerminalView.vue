@@ -29,6 +29,7 @@ import { onLongPress } from '../composables/useLongPress'
 import { registerFileLinks } from '../composables/useFileLinks'
 import { sessionName, useSessions } from '../composables/useSessions'
 import { JOG_TRACK_WIDTH_PX, PHONE_WIDTH, TOUCH_FIRST } from '../device'
+import { hexColor } from '../hexColor'
 import { useCopyText } from '../composables/useCopyText'
 import { useToast } from '../composables/useToast'
 import {
@@ -203,8 +204,10 @@ async function stop(): Promise<void> {
 }
 
 // xterm.js draws on a canvas and takes its colours as values: they come from the theme (theme.css).
+// As #rrggbb: a modern browser gets them from the build as lab(), and with that the GPU renderer
+// fails at the first shade character (░▒▓) and leaves the rest of the screen blank (21.12.2026).
 const themeStyle = getComputedStyle(document.documentElement)
-const themeColor = (name: string) => themeStyle.getPropertyValue(`--color-${name}`).trim()
+const themeColor = (name: string) => hexColor(themeStyle.getPropertyValue(`--color-${name}`).trim())
 
 const terminal = new Terminal({
   fontSize: fontSize.value,
