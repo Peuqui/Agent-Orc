@@ -18,21 +18,22 @@ const props = defineProps<{
   elapsed?: number
   /** Always shown after the percentage, however little room there is. */
   note?: string
-  /** What decides the room: the window (sm and up), or the nearest @container. */
-  roomOf?: 'window' | 'container'
+  /** The detail at every width; short of room the note goes to a line of its own. */
+  wraps?: boolean
 }>()
 
-// Whole class names, so Tailwind finds them.
-const DETAIL_SHOWN = { window: 'hidden sm:inline', container: 'hidden @[15rem]:inline' }
-const PERCENT_HIDDEN = { window: 'sm:hidden', container: '@[15rem]:hidden' }
-const room = computed(() => props.roomOf ?? 'window')
+const detailShown = computed(() => props.wraps ? '' : 'hidden sm:inline')
 </script>
 
 <template>
-  <span class="inline-flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap text-dim" :title="title">
+  <span
+    class="inline-flex items-center gap-x-1.5 text-xs whitespace-nowrap text-dim"
+    :class="wraps ? 'flex-wrap' : 'shrink-0'"
+    :title="title"
+  >
     <ContextRing :percent="elapsed ?? percent" :level="elapsed === undefined ? level : 'normal'" />
-    <span v-if="detail" :class="DETAIL_SHOWN[room]">{{ detail }}</span>
-    <span :class="detail ? PERCENT_HIDDEN[room] : ''">{{ Math.round(percent) }} %</span>
+    <span v-if="detail" :class="detailShown">{{ detail }}</span>
+    <span v-if="!detail || !wraps" :class="{ 'sm:hidden': detail }">{{ Math.round(percent) }} %</span>
     <span v-if="note">· {{ note }}</span>
   </span>
 </template>

@@ -244,12 +244,36 @@ def read_usage() -> dict[str, Any] | None:
     return usage
 
 
+def _outdated(usage: dict[str, Any], now: float, poll_minutes: float) -> bool:
+    age = now - datetime.fromisoformat(usage["measured_at"]).timestamp()
+    return usage["error"] is not None or age > OUTDATED_POLLS * poll_minutes * 60
+
+
+def model_windows(now: float, poll_minutes: float) -> dict[str, dict[str, Any]]:
+    """The limits of single models by the model's name, in the form of the status line's windows
+    (context.claude_rate_limits), which has only those for all models; none that are outdated."""
+    usage = read_usage()
+    if usage is None or _outdated(usage, now, poll_minutes):
+        return {}
+    windows = {}
+    for limit in usage["limits"]:
+        if ":" not in limit["key"] or limit["resets_at"] is None:
+            continue
+        resets_at = datetime.fromisoformat(limit["resets_at"]).timestamp()
+        if resets_at > now:
+            windows[limit["label"]] = {
+                "used_percentage": limit["percent"],
+                "resets_at": round(resets_at),
+            }
+    return windows
+
+
 def current_line(usage: dict[str, Any], now: float, poll_minutes: float) -> str:
     """The line for `agent-orc usage`; it says when the figures are old (also when the server,
     which would note a failure, does not run)."""
     line: str = usage["line"]
-    age = now - datetime.fromisoformat(usage["measured_at"]).timestamp()
-    if usage["error"] is not None or age > OUTDATED_POLLS * poll_minutes * 60:
+    if _outdated(usage, now, poll_minutes):
+        age = now - datetime.fromisoformat(usage["measured_at"]).timestamp()
         reason = usage["error"] or "no newer measurement"
         return f"OUTDATED by {age / 60:.0f} min ({reason}): {line}"
     return line

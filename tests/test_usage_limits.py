@@ -18,6 +18,7 @@ from agent_orc.usage_limits import (
     UsageError,
     UsageWatcher,
     current_line,
+    model_windows,
     parse_limits,
     percent_per_hour,
     read_extras,
@@ -201,6 +202,18 @@ def told(setup: Setup) -> list[tuple[str, str]]:
     typed = [(session, text.split(" 2")[0].split(" 1")[0]) for session, text in setup.typed]
     setup.typed.clear()
     return typed
+
+
+def test_the_limit_of_a_model_is_shown_as_a_window_while_it_is_current(setup: Setup) -> None:
+    assert model_windows(setup.now, 10) == {}
+    setup.poll(74.3, 51.7)
+    resets_at = datetime.fromisoformat("2026-12-25T14:00:00+00:00").timestamp()
+    fable = {"Fable": {"used_percentage": 51.7, "resets_at": resets_at}}
+    assert model_windows(setup.now, 10) == fable
+    assert model_windows(setup.now + HOUR, 10) == {}
+    setup.output = UsageError("gone")
+    setup.watcher.poll_once()
+    assert model_windows(setup.now, 10) == {}
 
 
 def test_a_working_session_is_told_once_per_threshold(setup: Setup) -> None:

@@ -11,7 +11,8 @@ import UsageMeter from './UsageMeter.vue'
 
 // The usage limits of the account in one line without a card, for every page: the bars where they
 // fit into the room the panel gets (measured, not the window), small rings otherwise (phones too),
-// whose name and reset show on hover or tap. Nothing until an agent has reported.
+// whose reset shows on hover or tap. The rings wrap where one line is too short for them: their
+// names stay, two limits could not be told apart without. Nothing until an agent has reported.
 const { quotas } = useSessions()
 const reported = computed(() => quotas.value.filter((quota) => Object.keys(quota.windows).length > 0))
 const { t, te, locale } = useI18n()
@@ -79,18 +80,18 @@ function detail(window: QuotaWindow): string {
   <!-- One root, so a class from outside applies to the whole panel; it is also the room the bars
        are measured against. It clips: the hidden bars, wider than the room, must not widen a
        scrolling page. -->
-  <div ref="room" class="@container overflow-hidden">
+  <div ref="room" class="overflow-hidden">
     <div
       v-for="quota in reported"
       :key="quota.profile"
-      class="relative mx-auto flex w-fit items-center rounded-md border border-line-strong py-1"
+      class="relative mx-auto flex w-fit items-center rounded-md border border-line-strong"
       :title="$t('quota.title', { agent: quota.label })"
     >
       <!-- The bars where they fit; rings stand in elsewhere. The bars never shrink: what is measured
            is their own width, not what is left of it. -->
       <div
         ref="barRows"
-        class="flex w-max divide-x divide-line-strong"
+        class="flex w-max py-1 divide-x divide-line-strong"
         :class="{ 'invisible absolute': !barsFit }"
         :aria-hidden="!barsFit"
       >
@@ -104,12 +105,11 @@ function detail(window: QuotaWindow): string {
           :elapsed="elapsedPercent(String(name), usage.resets_at, now)"
         />
       </div>
-      <div v-if="!barsFit" class="flex divide-x divide-line-strong">
+      <div v-if="!barsFit" class="flex flex-wrap justify-center gap-x-2.5 px-1.5">
         <UsageMeter
           v-for="(usage, name) in quota.windows"
           :key="name"
-          class="px-2"
-          room-of="container"
+          wraps
           :percent="usage.used_percentage"
           :level="quotaLevel(usage.used_percentage)"
           :elapsed="elapsedPercent(String(name), usage.resets_at, now)"

@@ -508,6 +508,8 @@ Code. Every session on the machine can read the result:
   `resets`, `offers`). A non-null `error` means the figures are old.
 - `~/.local/state/agent-orc/usage-history.jsonl` has every measurement, one per line.
 
+The limit of a single model stands in the page's usage bar, too, beside the week.
+
 A Claude session that works is told by itself, once per threshold, when a limit was reset, and before
 one of your resets lapses. Resting sessions are left alone until they work again. Your own devices get
 a push message 24, 12 and 4 hours before a reset lapses, whether an agent works or not.

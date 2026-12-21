@@ -282,7 +282,7 @@ from agent_orc.switches import read_switches, write_switches
 from agent_orc.terminal import bridge
 from agent_orc.trash import RestoreConflictError, Trash, TrashEntryNotFoundError, home_trash_dir
 from agent_orc.trust import FOLDER_TRUST
-from agent_orc.usage_limits import RESETS_FILE, UsageWatcher
+from agent_orc.usage_limits import RESETS_FILE, UsageWatcher, model_windows
 from agent_orc.voice import Action, VoiceAgent, VoiceRouter, expect_reply, forget_replies
 from agent_orc.voicelog import (
     append_entry,
@@ -2504,12 +2504,15 @@ def create_app(
 
     @app.get("/api/quota", dependencies=authenticated)
     def quota() -> list[dict[str, Any]]:
-        """Usage limits per agent profile that reports them; windows are empty until it has."""
+        """Usage limits per agent profile that reports them; windows are empty until it has. Those
+        of single models (Fable) come after them, where the section `usage` measures them."""
+        now = clock()
+        models = model_windows(now, config.usage.poll_minutes) if config.usage else {}
         return [
             {
                 "profile": name,
                 "label": profile.label,
-                "windows": QUOTA_SOURCES[profile.quota](clock()) or {},
+                "windows": {**(QUOTA_SOURCES[profile.quota](now) or {}), **models},
             }
             for name, profile in config.agents.items()
             if profile.quota is not None

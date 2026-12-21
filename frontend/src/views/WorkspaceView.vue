@@ -439,9 +439,9 @@ function deleteThis(): void {
         <SectionNav compact class="hidden xl:flex" />
         <!-- Claude's usage, centred in the room between the workspaces and the buttons; it shrinks
              with the window. Not on phones: the name gets the room (the overview shows it). -->
-        <!-- A room of its own (its container measures it, so it has no width by content): when the
-             row is short of it, the panel and the buttons wrap as a whole instead of overlapping. -->
-        <QuotaPanel v-if="!phone" class="min-w-36 flex-1 sm:px-3" />
+        <!-- A room of its own, not as wide as its content: when the row is short of it, the panel
+             and the buttons wrap as a whole instead of overlapping. -->
+        <QuotaPanel v-if="!phone" class="min-w-36 flex-1 sm:px-1.5" />
         <!-- With the workspaces as tabs, the banner's pills sit beside the buttons, shrinking to a
              small round patch short of room (BannerChips); otherwise beside the name
              (WorkspaceSwitcher). Only where not even that fits do they wrap. The buttons never
