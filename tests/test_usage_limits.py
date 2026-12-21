@@ -17,12 +17,12 @@ from agent_orc.usage_limits import (
     TOLD_FILE,
     UsageError,
     UsageWatcher,
-    current_line,
     model_windows,
     parse_limits,
     percent_per_hour,
     read_extras,
     read_usage,
+    report,
 )
 
 NOW = datetime(2026, 12, 21, 22, 0).timestamp()
@@ -188,13 +188,43 @@ def test_a_failure_marks_the_figures_as_outdated_until_it_works_again(setup: Set
     usage = read_usage()
     assert usage is not None and usage["error"] == "gone"
     assert usage["limits"][0]["percent"] == 74
-    assert current_line(usage, setup.now, 10).startswith("OUTDATED by 0 min (gone): ")
+    assert report(usage, setup.now, 10).startswith("OUTDATED by 0 min (gone)\n")
     setup.poll(75)
     usage = read_usage()
     assert usage is not None
-    assert current_line(usage, setup.now, 10) == usage["line"]
+    assert report(usage, setup.now, 10).startswith("Kontingent, gemessen ")
     # The server stopped measuring without a word.
-    assert current_line(usage, setup.now + HOUR, 10).startswith("OUTDATED by 60 min")
+    assert report(usage, setup.now + HOUR, 10).startswith("OUTDATED by 60 min")
+
+
+def test_the_report_is_a_table(setup: Setup) -> None:
+    setup.extras_file.write_text(
+        "resets:\n- {label: Free, expires: 2026-12-24T09:00:00}\n"
+        "- {label: Fable, count: 2, expires: 2027-03-09}\n"
+        "offers:\n- {label: 2x, until: 2027-01-04T01:00:00}\n"
+    )
+    setup.poll(74, 51)
+    usage = read_usage()
+    assert usage is not None
+    usage["measured_at"] = "2026-12-21T23:35:00"
+    for limit in usage["limits"]:
+        limit["resets_at"] = "2026-12-25T15:00:00"
+    usage["limits"][0] |= {"percent_per_hour": 4.1, "full_at": "2026-12-22T03:58:28"}
+    now = datetime(2026, 12, 21, 23, 40).timestamp()
+    assert report(usage, now, 10).splitlines() == [
+        "Kontingent, gemessen 21.12. 23:35",
+        "",
+        "                          pro Std.  voll um       Reset",
+        "All    ███████░░░   74 %  +4.1 %    22.12. 03:58  25.12. 15:00",
+        "Fable  █████░░░░░   51 %  –         –             25.12. 15:00",
+        "",
+        "Einlösbar",
+        "  1× Free   bis 24.12. 09:00",
+        "  2× Fable  bis 09.03.",
+        "",
+        "Läuft gerade",
+        "  2x  bis 04.01. 01:00",
+    ]
 
 
 def told(setup: Setup) -> list[tuple[str, str]]:

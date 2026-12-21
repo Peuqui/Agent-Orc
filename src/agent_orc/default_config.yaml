@@ -254,7 +254,7 @@ dictation:
 
 # The usage limits of the Claude account for the agents: measured by Claude Code itself (no tokens) and
 # written to ~/.local/state/agent-orc/usage.json (history: usage-history.jsonl beside it);
-# `agent-orc usage` prints them as one line. Resets you may redeem and offers are not in Claude's
+# `agent-orc usage` prints them as a table. Resets you may redeem and offers are not in Claude's
 # answer: keep them in usage-resets.yaml beside this file (see the README). Remove the leading "#" to
 # switch it on.
 # usage:

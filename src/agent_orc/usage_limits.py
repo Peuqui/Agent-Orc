@@ -17,7 +17,7 @@ import json
 import logging
 import subprocess
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -50,6 +50,7 @@ MIN_RATE_SPAN = HOUR / 2
 RESET_DROP = 1.0
 # Without a success for this many polls the figures are outdated.
 OUTDATED_POLLS = 2.5
+BAR_CELLS = 10
 
 
 class UsageError(Exception):
@@ -268,15 +269,58 @@ def model_windows(now: float, poll_minutes: float) -> dict[str, dict[str, Any]]:
     return windows
 
 
-def current_line(usage: dict[str, Any], now: float, poll_minutes: float) -> str:
-    """The line for `agent-orc usage`; it says when the figures are old (also when the server,
+def _bar(percent: float) -> str:
+    filled = min(BAR_CELLS, round(percent / 100 * BAR_CELLS))
+    return "█" * filled + "░" * (BAR_CELLS - filled)
+
+
+def _aligned(rows: Sequence[tuple[str, ...]]) -> list[str]:
+    """The rows as columns, each as wide as its longest cell."""
+    widths = [max(map(len, column)) for column in zip(*rows, strict=True)]
+    return [
+        "  ".join(cell.ljust(width) for cell, width in zip(row, widths, strict=True)).rstrip()
+        for row in rows
+    ]
+
+
+def _short_iso(end: str) -> str:
+    """An end as USAGE_FILE has it: a moment, or a day without a time."""
+    return _short_end(datetime.fromisoformat(end) if "T" in end else date.fromisoformat(end))
+
+
+def report(usage: dict[str, Any], now: float, poll_minutes: float) -> str:
+    """What `agent-orc usage` prints; it says when the figures are old (also when the server,
     which would note a failure, does not run)."""
-    line: str = usage["line"]
+    lines = [f"Kontingent, gemessen {_short_iso(usage['measured_at'])}"]
     if _outdated(usage, now, poll_minutes):
         age = now - datetime.fromisoformat(usage["measured_at"]).timestamp()
         reason = usage["error"] or "no newer measurement"
-        return f"OUTDATED by {age / 60:.0f} min ({reason}): {line}"
-    return line
+        lines.insert(0, f"OUTDATED by {age / 60:.0f} min ({reason})")
+    rows = [("", "", "", "pro Std.", "voll um", "Reset")]
+    for limit in usage["limits"]:
+        rate = limit["percent_per_hour"]
+        rows.append(
+            (
+                limit["label"],
+                _bar(limit["percent"]),
+                f"{limit['percent']:3.0f} %",
+                "–" if rate is None else f"{rate:+.1f} %",
+                # Not before the reset at this rate, or no rate yet.
+                "–" if limit["full_at"] is None else _short_iso(limit["full_at"]),
+                "–" if limit["resets_at"] is None else _short_iso(limit["resets_at"]),
+            )
+        )
+    lines += ["", *_aligned(rows)]
+    ends = [
+        (f"{reset['count']}× {reset['label']}", f"bis {_short_iso(reset['expires'])}")
+        for reset in usage["resets"]
+    ]
+    if ends:
+        lines += ["", "Einlösbar", *(f"  {line}" for line in _aligned(ends))]
+    offers = [(offer["label"], f"bis {_short_iso(offer['until'])}") for offer in usage["offers"]]
+    if offers:
+        lines += ["", "Läuft gerade", *(f"  {line}" for line in _aligned(offers))]
+    return "\n".join(lines)
 
 
 class UsageWatcher:

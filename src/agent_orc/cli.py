@@ -68,7 +68,7 @@ from agent_orc.push import agent_message, deliver
 from agent_orc.schedule import mark_limited
 from agent_orc.sessions import SESSION_ENV, SessionManager, SessionNotFoundError
 from agent_orc.setup import run_setup
-from agent_orc.usage_limits import current_line, read_usage
+from agent_orc.usage_limits import read_usage, report
 from agent_orc.voice import expected_replies, listening_paragraph, take_in_replies
 
 
@@ -158,14 +158,14 @@ def statusline() -> None:
 
 
 def usage() -> None:
-    """The Claude account's usage limits in one line, as the server last measured them."""
+    """The Claude account's usage limits as a table, as the server last measured them."""
     config = load_config(config_dir() / CONFIG_FILE_NAME)
     if config.usage is None:
         sys.exit("The section `usage` is not in the config: nothing is measured.")
     measured = read_usage()
     if measured is None:
         sys.exit("No measurement yet.")
-    print(current_line(measured, time.time(), config.usage.poll_minutes))
+    print(report(measured, time.time(), config.usage.poll_minutes))
 
 
 def agent_busy() -> None:

@@ -502,10 +502,10 @@ account's limits are used up: the week for all models, the week for a single mod
 five hours, as far as the plan has them. That costs no tokens, and the credentials stay with Claude
 Code. Every session on the machine can read the result:
 
-- `agent-orc usage` prints one line: percent, percent per hour, when 100 % is reached at this rate (if
+- `agent-orc usage` prints a table: percent, percent per hour, when 100 % is reached at this rate (if
   before the reset), the next reset, and your resets and offers. It says `OUTDATED` when measuring fails.
-- `~/.local/state/agent-orc/usage.json` has the same as JSON (`measured_at`, `error`, `line`, `limits`,
-  `resets`, `offers`). A non-null `error` means the figures are old.
+- `~/.local/state/agent-orc/usage.json` has the same as JSON (`measured_at`, `error`, `limits`, `resets`,
+  `offers`, and `line`: all of it in one line). A non-null `error` means the figures are old.
 - `~/.local/state/agent-orc/usage-history.jsonl` has every measurement, one per line.
 
 The limit of a single model stands in the page's usage bar, too, beside the week.
