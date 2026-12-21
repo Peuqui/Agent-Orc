@@ -214,9 +214,9 @@ def test_the_report_is_a_table(setup: Setup) -> None:
     assert report(usage, now, 10).splitlines() == [
         "Kontingent, gemessen 21.12. 23:35",
         "",
-        "                          pro Std.  voll um       Reset",
-        "All    +++++++---   74 %  +4.1 %    22.12. 03:58  25.12. 15:00",
-        "Fable  +++++-----   51 %  –         –             25.12. 15:00",
+        "              pro Std.  voll um       Reset",
+        "All     74 %  +4.1 %    22.12. 03:58  25.12. 15:00",
+        "Fable   51 %  –         –             25.12. 15:00",
         "",
         "Einlösbar",
         "  1× Free   bis 24.12. 09:00",

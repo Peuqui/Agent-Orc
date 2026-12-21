@@ -50,7 +50,6 @@ MIN_RATE_SPAN = HOUR / 2
 RESET_DROP = 1.0
 # Without a success for this many polls the figures are outdated.
 OUTDATED_POLLS = 2.5
-BAR_CELLS = 10
 
 
 class UsageError(Exception):
@@ -269,11 +268,6 @@ def model_windows(now: float, poll_minutes: float) -> dict[str, dict[str, Any]]:
     return windows
 
 
-def _bar(percent: float) -> str:
-    filled = min(BAR_CELLS, round(percent / 100 * BAR_CELLS))
-    return "+" * filled + "-" * (BAR_CELLS - filled)
-
-
 def _aligned(rows: Sequence[tuple[str, ...]]) -> list[str]:
     """The rows as columns, each as wide as its longest cell."""
     widths = [max(map(len, column)) for column in zip(*rows, strict=True)]
@@ -296,13 +290,12 @@ def report(usage: dict[str, Any], now: float, poll_minutes: float) -> str:
         age = now - datetime.fromisoformat(usage["measured_at"]).timestamp()
         reason = usage["error"] or "no newer measurement"
         lines.insert(0, f"OUTDATED by {age / 60:.0f} min ({reason})")
-    rows = [("", "", "", "pro Std.", "voll um", "Reset")]
+    rows = [("", "", "pro Std.", "voll um", "Reset")]
     for limit in usage["limits"]:
         rate = limit["percent_per_hour"]
         rows.append(
             (
                 limit["label"],
-                _bar(limit["percent"]),
                 f"{limit['percent']:3.0f} %",
                 "–" if rate is None else f"{rate:+.1f} %",
                 # Not before the reset at this rate, or no rate yet.
