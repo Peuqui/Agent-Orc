@@ -199,7 +199,8 @@ class PushConfig(StrictModel):
 
     # Contact the push services may write to (VAPID "sub"): a mailto: or https: URL.
     contact: str
-    # An undelivered message is dropped after this long; an old "finished" is worth nothing.
+    # The push service keeps a message this long for a device it cannot reach, only the newest of
+    # each agent (see push.py); most services keep none for longer than four weeks.
     time_to_live_seconds: int
     # A hook waits this long at most for each device, so a slow push service cannot hold up
     # the agent.

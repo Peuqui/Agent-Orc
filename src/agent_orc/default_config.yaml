@@ -129,7 +129,7 @@ push:
   # Contact the browser vendors' push services may write to (VAPID): mailto: or https: URL.
   # Put your own address here; Apple's push service is said to refuse placeholder addresses.
   contact: mailto:agent-orc@localhost
-  time_to_live_seconds: 3600
+  time_to_live_seconds: 2419200
   timeout_seconds: 10
 
 # Dictation in the terminal's input field: the browser records, Agent-Orc hands the audio to a

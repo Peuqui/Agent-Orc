@@ -1,6 +1,7 @@
 import base64
 import io
 import json
+import re
 import stat
 from pathlib import Path
 
@@ -73,6 +74,23 @@ def test_every_device_gets_the_encrypted_signed_message(push_service: FakePushSe
         assert device.decrypt(body) == message
         assert headers["authorization"].startswith("vapid t=")
         assert headers["ttl"] == "60"
+
+
+def test_only_the_newest_message_of_an_agent_waits_for_a_device(
+    push_service: FakePushService,
+) -> None:
+    add_subscription(Device(f"{push_service.url}/phone").subscription)
+    done = agent_message("done", "s-1", "garden", "Two beds are free.")
+    waiting = agent_message("waiting", "s-1", "garden", "May I?")
+    other_agent = agent_message("done", "s-2", "weather", "")
+    other_machine = {**done, "host": "far"}
+    without_agent = [agent_message(kind, "", "", "") for kind in ("reset", "test")]
+    for message in (done, waiting, other_agent, other_machine, *without_agent):
+        send_to_all(message, PUSH_CONFIG)
+    topics = [headers["topic"] for _, headers, _ in push_service.received]
+    assert topics[0] == topics[1]
+    assert len(set(topics)) == 5
+    assert all(re.fullmatch(r"[A-Za-z0-9_-]{1,32}", topic) for topic in topics)
 
 
 def test_gone_devices_are_dropped_and_failing_ones_kept(push_service: FakePushService) -> None:

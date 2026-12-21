@@ -12,6 +12,7 @@ tunnel and sends it with its key (api.py).
 """
 
 import base64
+import hashlib
 import json
 import logging
 import time
@@ -33,6 +34,8 @@ SUBSCRIPTIONS_FILE = "push-subscriptions.json"
 PRIVATE_KEY_MODE = 0o600
 # A push message carries at most 4 KB, and a notification shows a few lines anyway.
 MAX_TEXT_CHARS = 300
+# What a Topic header may have at most (RFC 8030), in the base64url alphabet.
+TOPIC_CHARS = 32
 # The push service answers so for a subscription the browser has given up.
 GONE_STATUSES = {404, 410}
 OUTBOX_DIR = "push-outbox"
@@ -92,6 +95,15 @@ def agent_message(kind: str, session_id: str, folder: str, text: str) -> dict[st
     return {"kind": kind, "session": session_id, "folder": folder, "text": text[:MAX_TEXT_CHARS]}
 
 
+def _topic(message: dict[str, Any]) -> str:
+    """Of the messages with one topic the push service keeps only the newest for a device it cannot
+    reach: one per agent, so a phone that was off does not get every answer of the last weeks. The
+    same grouping as of the notifications shown (`tag` in push-sw.js)."""
+    sender = json.dumps([message.get("host"), message["session"] or message["kind"]])
+    digest = hashlib.sha256(sender.encode()).digest()
+    return base64.urlsafe_b64encode(digest).decode()[:TOPIC_CHARS]
+
+
 def send_to_all(message: dict[str, Any], config: PushConfig) -> int:
     """Send to every subscribed device; returns how many took it.
 
@@ -100,6 +112,7 @@ def send_to_all(message: dict[str, Any], config: PushConfig) -> int:
     """
     key = vapid_key()
     data = json.dumps(message)
+    headers = {"Topic": _topic(message)}
     delivered = 0
     for subscription in read_subscriptions():
         try:
@@ -109,6 +122,7 @@ def send_to_all(message: dict[str, Any], config: PushConfig) -> int:
                 vapid_private_key=key,
                 vapid_claims={"sub": config.contact},
                 ttl=config.time_to_live_seconds,
+                headers=headers,
                 timeout=config.timeout_seconds,
             )
         except WebPushException as error:
