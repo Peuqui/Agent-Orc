@@ -692,6 +692,41 @@ class HoldEndNoticeConfig(StrictModel):
         return value
 
 
+class UsageConfig(StrictModel):
+    """The Claude account's usage limits in a file for the agents, and the notices about them (see
+    usage_limits.py)."""
+
+    # Claude Code, answering a control request on its input (no tokens).
+    command: list[str]
+    timeout_seconds: float
+    poll_minutes: float
+    # How long the measurements are kept, and over how many hours the rate is taken.
+    history_days: float
+    rate_hours: float
+    # What the limits for all models are called, by Claude's kind.
+    labels: dict[str, str]
+    # Typed into a working session once when a limit reaches one of the thresholds (percent), with
+    # {label} and {percent}; the line with all figures follows.
+    thresholds: list[float]
+    threshold_text: str
+    # Once to a session that was told of a threshold, when the limit was reset since; {label}.
+    refilled_text: str
+    # The same this many hours before a reset of the user lapses, with {label}, {count}, {expires}.
+    reset_notice_hours: float
+    reset_text: str
+
+    @model_validator(mode="after")
+    def known_placeholders(self) -> Self:
+        # A wrong placeholder shows when the config is loaded, not first when a notice is due.
+        try:
+            self.threshold_text.format(label="", percent=0)
+            self.refilled_text.format(label="")
+            self.reset_text.format(label="", count=1, expires="")
+        except (KeyError, IndexError) as error:
+            raise ValueError(f"usage: unknown placeholder {error} in a text") from error
+        return self
+
+
 class Config(StrictModel):
     server: ServerConfig
     auth: AuthConfig
@@ -721,6 +756,8 @@ class Config(StrictModel):
     card_gate: CardGateConfig | None = None
     # Without it nobody tells the owner of a hold in its session that a person asked for the end.
     hold_end_notice: HoldEndNoticeConfig | None = None
+    # Without it no agent learns of the Claude account's usage limits.
+    usage: UsageConfig | None = None
     # The name GPU-Orc is told for the person who handed a requested hold the cards or asked for the
     # end of a hold (the page's buttons); the login knows no user name.
     gpu_orc_person: str = "agent-orc"

@@ -252,6 +252,31 @@ dictation:
 #   # GPU-Orc is asked this often (seconds).
 #   check_seconds: 10
 
+# The usage limits of the Claude account for the agents: measured by Claude Code itself (no tokens) and
+# written to ~/.local/state/agent-orc/usage.json (history: usage-history.jsonl beside it);
+# `agent-orc usage` prints them as one line. Resets you may redeem and offers are not in Claude's
+# answer: keep them in usage-resets.yaml beside this file (see the README). Remove the leading "#" to
+# switch it on.
+# usage:
+#   # No settings and MCP servers of the user: nothing but the answer is wanted.
+#   command: [claude, -p, --input-format, stream-json, --output-format, stream-json, --verbose, --no-session-persistence, --setting-sources, "", --strict-mcp-config]
+#   timeout_seconds: 60
+#   poll_minutes: 10
+#   history_days: 14
+#   # The rate (percent per hour) is taken over this many hours.
+#   rate_hours: 6
+#   labels:
+#     session: 5 Stunden
+#     weekly_all: Alle Modelle
+#   # Typed into sessions that work right then, once per threshold (percent) until the limit is reset.
+#   thresholds: [20, 40, 60, 80, 90, 95]
+#   threshold_text: "Hinweis von Agent-Orc (keine Antwort nötig): Kontingent „{label}“ ist zu {percent} % verbraucht. Richte Zahl und Modell deiner Subagenten danach."
+#   # Once to a session that was told of a threshold, when the limit has been reset since.
+#   refilled_text: "Hinweis von Agent-Orc (keine Antwort nötig): Kontingent „{label}“ wurde zurückgesetzt."
+#   # Once, this many hours before a reset in usage-resets.yaml lapses.
+#   reset_notice_hours: 24
+#   reset_text: "Hinweis von Agent-Orc: {count}× „{label}“ verfällt am {expires}. Erinnere den Nutzer daran; löse den Reset nicht selbst ein."
+
 # While a running session on a backend with GPU-Orc works, Agent-Orc reports that work to it, so that
 # a hold you handed the cards waits for the answer. Renewed this often (seconds), and GPU-Orc ends
 # the report by itself after ttl seconds without renewal. The report's name is

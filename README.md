@@ -495,6 +495,34 @@ agents:
 
 Resuming does not repeat it.
 
+### Usage limits for the agents
+
+With the section `usage` in the config, Agent-Orc asks Claude Code every ten minutes how far the
+account's limits are used up: the week for all models, the week for a single model (Fable) and the
+five hours, as far as the plan has them. That costs no tokens, and the credentials stay with Claude
+Code. Every session on the machine can read the result:
+
+- `agent-orc usage` prints one line: percent, percent per hour, when 100 % is reached at this rate (if
+  before the reset), the next reset, and your resets and offers. It says `OUTDATED` when measuring fails.
+- `~/.local/state/agent-orc/usage.json` has the same as JSON (`measured_at`, `error`, `line`, `limits`,
+  `resets`, `offers`). A non-null `error` means the figures are old.
+- `~/.local/state/agent-orc/usage-history.jsonl` has every measurement, one per line.
+
+A Claude session that works is told by itself, once per threshold, when a limit was reset, and before
+one of your resets lapses. Resting sessions are left alone until they work again.
+
+Claude Code does not name the resets you may redeem, nor offers. Keep them in
+`~/.config/agent-orc/usage-resets.yaml`, and remove a reset once you have redeemed it (Agent-Orc never
+redeems one). It is read at every measurement:
+
+```yaml
+resets:
+  - {label: Weekly reset, expires: 2026-12-25}
+  - {label: Fable reset, count: 2, expires: 2027-03-09}
+offers:
+  - {label: 2x usage, until: 2027-01-04T01:00:00+01:00}
+```
+
 ## Other backends
 
 `agent-orc backend` starts Claude Code on a service other than Anthropic's. Every start is a

@@ -68,6 +68,7 @@ from agent_orc.push import agent_message, deliver
 from agent_orc.schedule import mark_limited
 from agent_orc.sessions import SESSION_ENV, SessionManager, SessionNotFoundError
 from agent_orc.setup import run_setup
+from agent_orc.usage_limits import current_line, read_usage
 from agent_orc.voice import expected_replies, listening_paragraph, take_in_replies
 
 
@@ -154,6 +155,17 @@ def statusline() -> None:
     # Set by Agent-Orc for every agent it starts; the command is only configured there.
     store_status(os.environ[SESSION_ENV], status)
     print(status_line(status))
+
+
+def usage() -> None:
+    """The Claude account's usage limits in one line, as the server last measured them."""
+    config = load_config(config_dir() / CONFIG_FILE_NAME)
+    if config.usage is None:
+        sys.exit("The section `usage` is not in the config: nothing is measured.")
+    measured = read_usage()
+    if measured is None:
+        sys.exit("No measurement yet.")
+    print(current_line(measured, time.time(), config.usage.poll_minutes))
 
 
 def agent_busy() -> None:
@@ -352,6 +364,7 @@ COMMANDS = {
     "set-password": (set_password, "change the login password"),
     "check-config": (check_config, "check that the config fits this version (deploy runs it)"),
     "serve": (serve, "run the web server"),
+    "usage": (usage, "print the Claude account's usage limits in one line"),
     "statusline": (statusline, "status line command for agent sessions (JSON on stdin)"),
     "agent-busy": (agent_busy, "hook command: the agent started working"),
     "agent-idle": (agent_idle, "hook command: the agent finished its answer"),

@@ -282,6 +282,7 @@ from agent_orc.switches import read_switches, write_switches
 from agent_orc.terminal import bridge
 from agent_orc.trash import RestoreConflictError, Trash, TrashEntryNotFoundError, home_trash_dir
 from agent_orc.trust import FOLDER_TRUST
+from agent_orc.usage_limits import RESETS_FILE, UsageWatcher
 from agent_orc.voice import Action, VoiceAgent, VoiceRouter, expect_reply, forget_replies
 from agent_orc.voicelog import (
     append_entry,
@@ -1994,6 +1995,26 @@ def create_app(
         else None
     )
 
+    def takes_usage_notice(session: AgentSession) -> bool:
+        """Only an agent on the Claude account that works right now: a notice must not wake a
+        resting one, which would read its whole context anew."""
+        profile = config.agents.get(session.profile)
+        if not session.running or profile is None or profile.quota is None:
+            return False
+        return session_busy(session) and not awaits_answer(session.id)
+
+    usage_watcher = (
+        UsageWatcher(
+            config.usage,
+            config_dir() / RESETS_FILE,
+            sessions.list,
+            takes_usage_notice,
+            type_line,
+        )
+        if config.usage
+        else None
+    )
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         gate = asyncio.create_task(gate_server.serve()) if gate_server else None
@@ -2005,6 +2026,7 @@ def create_app(
         catalogs = asyncio.create_task(exchange_catalogs())
         work = asyncio.create_task(work_reporter.run()) if work_reporter else None
         end_notice = asyncio.create_task(hold_end_notice.run()) if hold_end_notice else None
+        usage = asyncio.create_task(usage_watcher.run()) if usage_watcher else None
         tunnels = [
             asyncio.create_task(keep_tunnel_open(host_links[name], look_at_hosts.set))
             for name in host_links
@@ -2018,6 +2040,8 @@ def create_app(
         catalogs.cancel()
         if end_notice is not None:
             end_notice.cancel()
+        if usage is not None:
+            usage.cancel()
         for tunnel in tunnels:
             tunnel.cancel()
         if work is not None:
