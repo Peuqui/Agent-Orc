@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ApiError, NETWORK_ERROR, api, appVersion, authenticated } from './api'
+import { ApiError, NETWORK_ERROR, api, appVersion, authenticated, currentHost } from './api'
 import AppHeader from './components/AppHeader.vue'
 import ApprovalBanner from './components/ApprovalBanner.vue'
 import BottomNav from './components/BottomNav.vue'
@@ -14,6 +14,7 @@ import { COLUMN_TAB, TOUCH_DEVICE } from './device'
 import { viewportContent } from './viewport'
 import { useCodeCopy } from './composables/useCodeCopy'
 import { sharedSettings } from './composables/useSharedSettings'
+import { usePush } from './composables/usePush'
 import { useSettings } from './composables/useSettings'
 import { useSessions } from './composables/useSessions'
 import { useToast } from './composables/useToast'
@@ -21,6 +22,7 @@ import LoginView from './views/LoginView.vue'
 
 const { startPolling, stopPolling, loadProfiles } = useSessions()
 const toast = useToast()
+const { restore: restorePush } = usePush()
 // The controls' size reaches the stylesheet as a variable (`.controls-zoom`); each document of a
 // workspace (its columns are iframes) sets its own from the shared setting.
 const { controlsScale, displayScale } = useSettings()
@@ -64,16 +66,19 @@ watch(
   { immediate: true },
 )
 
+// The page at the top of the tab, not a workspace column's.
+const TOP_PAGE = window.self === window.top
+
 watch(authenticated, (isAuthenticated) => {
   if (isAuthenticated) {
     startPolling()
     loadProfiles().catch(toast.error)
+    // The devices subscribe at the Zentrale, once for all its pages.
+    if (TOP_PAGE && currentHost === null) restorePush().catch(toast.error)
   } else {
     stopPolling()
   }
 })
-// The page at the top of the tab, not a workspace column's.
-const TOP_PAGE = window.self === window.top
 
 // The display size belongs to the page at the top: the columns' iframes are laid out inside it. Again after a
 // rotation, which changes the screen's width.

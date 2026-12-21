@@ -6,6 +6,10 @@ import { api } from '../api'
 export const pushSupported =
   window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window
 
+/** Set while push is switched on here: the browser drops a subscription together with its service
+ *  worker (an update may replace that, see update.ts), without a word to the app. */
+const WANTED_KEY = 'agent-orc-push'
+
 /** This device receives Agent-Orc's push messages. */
 const subscribed = ref(false)
 
@@ -25,12 +29,27 @@ async function refresh(): Promise<void> {
   if (!pushSupported) return
   const subscription = await currentSubscription()
   subscribed.value = subscription !== null
-  if (subscription) await api.subscribePush(subscription.toJSON())
+  if (!subscription) return
+  await api.subscribePush(subscription.toJSON())
+  localStorage.setItem(WANTED_KEY, 'on')
 }
 
 /** Ask for permission and subscribe; false if the user refused notifications. */
 async function enable(): Promise<boolean> {
   if ((await Notification.requestPermission()) !== 'granted') return false
+  await subscribe()
+  return true
+}
+
+/** At the start of the app: a device with push switched on is subscribed again if it lost its
+ *  subscription; one that still has it hands it to the server. */
+async function restore(): Promise<void> {
+  await refresh()
+  if (!pushSupported || subscribed.value || localStorage.getItem(WANTED_KEY) === null) return
+  if (Notification.permission === 'granted') await subscribe()
+}
+
+async function subscribe(): Promise<void> {
   const registration = await navigator.serviceWorker.ready
   const { key } = await api.pushKey()
   const subscription = await registration.pushManager.subscribe({
@@ -39,10 +58,11 @@ async function enable(): Promise<boolean> {
   })
   await api.subscribePush(subscription.toJSON())
   subscribed.value = true
-  return true
+  localStorage.setItem(WANTED_KEY, 'on')
 }
 
 async function disable(): Promise<void> {
+  localStorage.removeItem(WANTED_KEY)
   const subscription = await currentSubscription()
   if (subscription) {
     await api.unsubscribePush(subscription.endpoint)
@@ -52,5 +72,5 @@ async function disable(): Promise<void> {
 }
 
 export function usePush() {
-  return { subscribed, refresh, enable, disable }
+  return { subscribed, refresh, restore, enable, disable }
 }
