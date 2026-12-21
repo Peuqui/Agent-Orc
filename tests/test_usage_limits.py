@@ -129,6 +129,13 @@ def test_an_answer_of_another_form_is_an_error(output: str) -> None:
         parse_limits(output, {})
 
 
+def test_an_account_without_a_plan_is_said() -> None:
+    usage = {"rate_limits_available": False, "rate_limits": None}
+    output = json.dumps({"response": {"request_id": "usage", "response": usage}})
+    with pytest.raises(UsageError, match="not signed in"):
+        parse_limits(output, {})
+
+
 def history(*percents: float) -> list[dict[str, Any]]:
     return [{"at": NOW + i * HOUR, "percent": {"w": p}} for i, p in enumerate(percents)]
 

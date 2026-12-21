@@ -136,7 +136,10 @@ def parse_limits(output: str, labels: dict[str, str]) -> list[Limit]:
         for line in output.splitlines():
             response = json.loads(line).get("response") or {}
             if response.get("request_id") == REQUEST_ID:
-                limits = [_limit(e, labels) for e in response["response"]["rate_limits"]["limits"]]
+                usage = response["response"]
+                if not usage["rate_limits_available"]:
+                    raise UsageError("Claude Code names no limits: not signed in to a plan")
+                limits = [_limit(entry, labels) for entry in usage["rate_limits"]["limits"]]
                 break
         else:
             raise UsageError("Claude Code gave no answer to get_usage")
