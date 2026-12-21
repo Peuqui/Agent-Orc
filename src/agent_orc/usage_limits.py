@@ -271,7 +271,7 @@ def model_windows(now: float, poll_minutes: float) -> dict[str, dict[str, Any]]:
 
 def _bar(percent: float) -> str:
     filled = min(BAR_CELLS, round(percent / 100 * BAR_CELLS))
-    return "█" * filled + "░" * (BAR_CELLS - filled)
+    return "+" * filled + "-" * (BAR_CELLS - filled)
 
 
 def _aligned(rows: Sequence[tuple[str, ...]]) -> list[str]:
