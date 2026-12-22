@@ -243,10 +243,11 @@ einen SSH-Tunnel ([Mehrere Rechner](#mehrere-rechner)).
   genannten Zeile) oder den Ordner: im Terminal und in der Antworten-Ansicht bei Pfaden, die als
   Code geschrieben sind (`docs/TODO.md`, `src/app.py:42`). Angeboten werden nur Pfade, die im
   Ordner des Agenten existieren.
-- Das ☰-Menü ist eine kurze Liste, jeder Eintrag ein eigenes Fenster direkt unter dem Knopf. Diktat und
-  Vorlesen (Engine, Tempo und Tonhöhe als Dezimalfelder, Name des Agenten, Höchstlänge) liegen auf dem Server
-  und sind auf jedem Gerät gleich, eine Änderung kommt auf allen offenen an; Terminal-Schrift, die zwei
-  Schriftgrößen, Zeilenabstand, Scrollgeschwindigkeit und die Browser-Stimme bleiben am Gerät.
+- Das ☰-Menü ist eine kurze Liste, jeder Eintrag ein eigenes Fenster direkt unter dem Knopf. Das
+  Vorlesen (Tempo und Tonhöhe als Dezimalfelder, Name des Agenten, Höchstlänge) liegt auf dem Server und ist
+  auf jedem Gerät gleich, eine Änderung kommt auf allen offenen an; das Diktat (STT-Suite oder Browser, CPU
+  oder GPU, sofort senden, Mikrofon, Töne), womit vorgelesen wird, die Browser-Stimme, Terminal-Schrift, die
+  zwei Schriftgrößen, Zeilenabstand und Scrollgeschwindigkeit bleiben am Gerät.
   Die Sprache (DE/EN, für dieses Gerät) ist eine Zeile darin, und ihr letzter Eintrag, die Hilfe
   (Glühbirne), erklärt die App.
 - Menüs und Auswahlen sehen überall gleich aus: eine Liste, die an dem Knopf aufgeht, der sie

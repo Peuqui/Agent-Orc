@@ -230,10 +230,11 @@ that run Agent-Orc can be shown in the same app, through an SSH tunnel ([Several
 - File paths in an agent's output are clickable and open the file (at the line named) or the
   folder: in the terminal, and in the answers view for paths written as code (`docs/TODO.md`,
   `src/app.py:42`). Only paths that exist in the agent's folder are offered.
-- The ☰ menu is a short list, each entry a window of its own right below the button. Dictation and
-  reading aloud (engine, speed and pitch as decimal fields, the agent's name, maximum length) are
-  saved on the server and are the same on every device, a change reaches all open ones; the terminal
-  font, the two font sizes, line spacing, scroll speed and the browser voice stay with the device.
+- The ☰ menu is a short list, each entry a window of its own right below the button. Reading
+  aloud (speed and pitch as decimal fields, the agent's name, maximum length) is saved on the server
+  and is the same on every device, a change reaches all open ones; the dictation (STT-Suite or
+  browser, CPU or GPU, send at once, microphone, tones), what reads aloud, the browser voice, the
+  terminal font, the two font sizes, line spacing and scroll speed stay with the device.
   The language (DE/EN, for this device) is a row in it, and its last entry, the help (light bulb),
   explains the app.
 - Menus and choices look the same everywhere: a list that opens at the button which asked for it,

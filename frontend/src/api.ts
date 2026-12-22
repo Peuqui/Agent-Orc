@@ -579,8 +579,6 @@ export interface TtsChoices {
 
 /** The settings that are the same on every device, kept on the server (shared_settings.py has the defaults). */
 export interface SharedSettings {
-  dictation_device: DictationDevice
-  dictation_sends_at_once: boolean
   speech_rate: number | null
   speech_pitch: number | null
   speech_announce_name: boolean

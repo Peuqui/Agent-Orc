@@ -35,8 +35,6 @@ def test_a_new_server_starts_with_the_factory_settings(
 ) -> None:
     answer = client_for(tmp_path, monkeypatch).get("/api/settings").json()
     assert answer == SharedSettings().model_dump()
-    assert answer["dictation_device"] == "cpu"  # the CPU unless the GPU is chosen on purpose
-    assert answer["dictation_sends_at_once"] is False
     # Speed and pitch are overrides: nothing set means the service's own values apply.
     assert answer["speech_rate"] is None and answer["speech_pitch"] is None
 
@@ -45,11 +43,11 @@ def test_a_change_names_only_what_it_changes_and_lasts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     client = client_for(tmp_path, monkeypatch)
-    first = client.patch("/api/settings", json={"dictation_device": "cuda"})
+    first = client.patch("/api/settings", json={"speech_announce_name": False})
     second = client.patch("/api/settings", json={"speech_voices": {"tts-suite": "Alfred"}})
     assert first.status_code == 200 and second.status_code == 200
     now = second.json()
-    assert now["dictation_device"] == "cuda"  # the first change is still there after the second
+    assert now["speech_announce_name"] is False  # the first change is still there after the second
     assert now["speech_voices"] == {"tts-suite": "Alfred"}
     # Another server on the same state (a restart, or another device) reads the same.
     assert client_for(tmp_path, monkeypatch).get("/api/settings").json() == now
@@ -59,7 +57,6 @@ def test_a_change_names_only_what_it_changes_and_lasts(
     "wrong",
     [
         {"no_such_setting": 1},
-        {"dictation_device": "tpu"},
         {"speech_rate": 0},
         {"speech_rate": "fast"},
         {"speech_pitch": -1},
@@ -67,6 +64,8 @@ def test_a_change_names_only_what_it_changes_and_lasts(
         # Chosen on each device now, no longer kept here.
         {"speech_engine": "browser"},
         {"dictation_sounds": "puck"},
+        {"dictation_device": "cuda"},
+        {"dictation_sends_at_once": True},
         {"keep_warm_max_pings": 0},
     ],
 )

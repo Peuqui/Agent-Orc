@@ -1,5 +1,6 @@
 import { type Ref, computed, ref, watch } from 'vue'
 import { PHONE_WIDTH } from '../device'
+import type { DictationDevice } from '../api'
 import { sharedSetting } from './useSharedSettings'
 import type { DictationSounds } from '../sounds'
 
@@ -102,13 +103,13 @@ export type DictationEngine = 'stt-suite' | 'browser'
 const dictationEngine = setting<DictationEngine>('agent-orc-dictation-engine', 'stt-suite', (stored) => stored as DictationEngine)
 
 // What is the same on every device lives on the server (shared_settings.py, useSharedSettings.ts); what depends on
-// the device itself (fonts, scrolling, the browser's voices, the columns) is kept here, in the browser.
+// the device itself (fonts, scrolling, the dictation, the browser's voices, the columns) is kept here, in the browser.
 
-/** A dictation goes to the agent as soon as it is transcribed, without pressing send. */
-const dictationSendsAtOnce = sharedSetting('dictation_sends_at_once')
+/** A dictation on this device goes to the agent as soon as it is transcribed, without pressing send. */
+const dictationSendsAtOnce = setting('agent-orc-dictation-sends-at-once', false, (stored) => stored === 'true')
 
-/** Where the STT-Suite transcribes the dictations, for every agent and device: the CPU unless the GPU was chosen on purpose. */
-const dictationDevice = sharedSetting('dictation_device')
+/** Where the STT-Suite transcribes the dictations of this device: the CPU unless the GPU was chosen on purpose. */
+const dictationDevice = setting<DictationDevice>('agent-orc-dictation-device', 'cpu', (stored) => stored as DictationDevice)
 
 /** The tones when the microphone starts and stops on this device: a phone's small speaker plays the rich ones
  * less cleanly than a desktop's. */

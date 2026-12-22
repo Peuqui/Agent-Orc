@@ -9,9 +9,9 @@ import { useToast } from '../../composables/useToast'
 import SelectMenu from '../SelectMenu.vue'
 import ToggleSwitch from '../ToggleSwitch.vue'
 
-// The dictation. What recognises it (the STT-Suite or the browser) is chosen for this device; where the STT-Suite
-// transcribes (CPU or GPU) and whether a dictation goes to the agent at once are the same on every device; what
-// the STT-Suite uses is its own business and only shown.
+// The dictation, all of it chosen for this device: what recognises it (the STT-Suite or the browser), where the
+// STT-Suite transcribes (CPU or GPU) and whether a dictation goes to the agent at once. What the STT-Suite uses is
+// its own business and only shown.
 const { dictationEngine, dictationDevice, dictationSendsAtOnce, dictationSounds, dictationMicrophone } = useSettings()
 const toast = useToast()
 const { t, tm, rt } = useI18n()

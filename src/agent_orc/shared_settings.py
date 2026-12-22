@@ -1,9 +1,9 @@
 """The settings that are the same on every device, kept on the server. Everything that depends on
-the device itself (the sizes of the fonts, the scrolling, the voices of the browser, the columns of
-a workspace) stays in the browser, see frontend/src/composables/useSettings.ts. The defaults of
-these settings are here and nowhere else: a page shows what the server sends."""
+the device itself (the sizes of the fonts, the scrolling, the dictation, the voices of the browser,
+the columns of a workspace) stays in the browser, see frontend/src/composables/useSettings.ts. The
+defaults of these settings are here and nowhere else: a page shows what the server sends."""
 
-from typing import Any, Literal
+from typing import Any
 
 from pydantic import BaseModel, Field, ValidationError
 
@@ -13,11 +13,6 @@ class SharedSettingsInvalidError(ValueError):
 
 
 class SharedSettings(BaseModel):
-    # Where the STT-Suite transcribes a dictation: the CPU unless chosen otherwise; "auto" lets the
-    # service walk its own list (GPU first, the CPU last).
-    dictation_device: Literal["cpu", "cuda", "auto"] = "cpu"
-    # A dictation goes to the agent as soon as it is transcribed, without pressing send.
-    dictation_sends_at_once: bool = False
     # Speed and pitch of what is read aloud, as overrides: with nothing set the TTS service's own
     # values apply (per engine and voice) and the browser's voices speak at 1 (unchanged).
     speech_rate: float | None = Field(default=None, gt=0, le=4)

@@ -333,13 +333,13 @@
     "reload": "App neu laden",
     "reloadHint": "Holt die neueste Version, falls sie nicht von selbst kam (die Vollbild-Seiten lassen sich nicht herunterziehen).",
     "dictationDevice": "Diktat läuft auf",
-    "dictationDeviceHint": "GPU: sofort, wenn frei, sonst Fehler; CPU: langsamer, immer verfügbar; Automatik: die Liste der STT-Suite, zuerst GPU, zuletzt CPU. Am Mikrofon steht „GPU“, solange ein Modell auf der GPU geladen ist; ist keins geladen, fehlt es, bis ein Diktat dort lädt. Gilt für alle Geräte und Agenten.",
+    "dictationDeviceHint": "GPU: sofort, wenn frei, sonst Fehler; CPU: langsamer, immer verfügbar; Automatik: die Liste der STT-Suite, zuerst GPU, zuletzt CPU. Am Mikrofon steht „GPU“, solange ein Modell auf der GPU geladen ist; ist keins geladen, fehlt es, bis ein Diktat dort lädt. Gilt für dieses Gerät.",
     "dictationDevice_cpu": "CPU",
     "dictationDevice_cuda": "GPU",
     "dictationDevice_auto": "Automatik",
     "dictationDeviceGpu": "Ein Modell ist auf der GPU geladen",
     "dictationSendsAtOnce": "Diktat sofort senden",
-    "dictationSendsAtOnceHint": "Die Aufnahme geht nach dem Erkennen gleich an den Agenten, ohne Druck auf Senden; ein Entwurf im Feld geht mit. Ein durch einen Fehler abgebrochenes Diktat bleibt zum Prüfen im Feld. Gilt für alle Geräte.",
+    "dictationSendsAtOnceHint": "Die Aufnahme geht nach dem Erkennen gleich an den Agenten, ohne Druck auf Senden; ein Entwurf im Feld geht mit. Ein durch einen Fehler abgebrochenes Diktat bleibt zum Prüfen im Feld. Gilt für dieses Gerät.",
     "dictationSounds": "Töne des Mikrofons",
     "dictationSounds_puck": "Klangvoll",
     "dictationSounds_sine": "Sinus",
@@ -504,7 +504,7 @@
         "items": [
           "Das Menü ☰ ist eine kurze Liste (Anzeige, Diktat, Vorlesen, Startverzeichnis, Benachrichtigungen, Übergabe, App); jeder Eintrag öffnet ein eigenes Fenster direkt unter dem Knopf, gespeichert wird sofort.",
           "Schrift, Schriftgröße, Zeilenabstand und Scroll-Zeilen pro Schritt – gespeichert auf diesem Gerät.",
-          "Die Einstellungen für Diktat (CPU oder GPU, sofort senden) und Vorlesen (Engine, Tempo, Tonhöhe, Ansage des Agentennamens, Höchstlänge) liegen auf dem Server und sind auf jedem Gerät gleich; eine Änderung kommt auf allen offenen Geräten an. Tempo und Tonhöhe sind Felder mit Komma oder Punkt: leer gilt die Einstellung der TTS-Suite, ein Wert überschreibt sie. Am Gerät bleiben Schrift, Scrollen, Browser-Stimme, automatisch vorlesen, die Ansicht je Agent und die Spalten.",
+          "Die Einstellungen fürs Vorlesen (Tempo, Tonhöhe, Ansage des Agentennamens, Höchstlänge) liegen auf dem Server und sind auf jedem Gerät gleich; eine Änderung kommt auf allen offenen Geräten an. Tempo und Tonhöhe sind Felder mit Komma oder Punkt: leer gilt die Einstellung der TTS-Suite, ein Wert überschreibt sie. Am Gerät bleiben Schrift, Scrollen, das Diktat (STT-Suite oder Browser, CPU oder GPU, sofort senden, Mikrofon, Töne), womit vorgelesen wird, Browser-Stimme, automatisch vorlesen, die Ansicht je Agent und die Spalten.",
           "**Push-Meldungen**: im Menü ☰ pro Gerät einschalten. Dann kommt eine Nachricht, wenn ein Agent fertig ist oder auf eine Freigabe oder Antwort wartet; Antippen öffnet ihn. Nur über HTTPS, am iPhone nur in der installierten App."
         ]
       }

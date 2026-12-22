@@ -333,13 +333,13 @@
     "reload": "Reload the app",
     "reloadHint": "Fetches the newest version if it did not come by itself (the full-screen pages cannot be pulled down).",
     "dictationDevice": "Dictation runs on",
-    "dictationDeviceHint": "GPU: at once when free, an error otherwise; CPU: slower, always available; Automatic: the STT-Suite's own list, GPU first, CPU last. The microphone shows “GPU” while a model is loaded on the GPU; with none loaded it is missing until a dictation loads one there. For every device and agent.",
+    "dictationDeviceHint": "GPU: at once when free, an error otherwise; CPU: slower, always available; Automatic: the STT-Suite's own list, GPU first, CPU last. The microphone shows “GPU” while a model is loaded on the GPU; with none loaded it is missing until a dictation loads one there. For this device.",
     "dictationDevice_cpu": "CPU",
     "dictationDevice_cuda": "GPU",
     "dictationDevice_auto": "Automatic",
     "dictationDeviceGpu": "A model is loaded on the GPU",
     "dictationSendsAtOnce": "Send a dictation at once",
-    "dictationSendsAtOnceHint": "The recording goes to the agent as soon as it is recognised, without pressing send; a draft in the field goes with it. A dictation cut off by an error stays in the field to be checked. For every device.",
+    "dictationSendsAtOnceHint": "The recording goes to the agent as soon as it is recognised, without pressing send; a draft in the field goes with it. A dictation cut off by an error stays in the field to be checked. For this device.",
     "dictationSounds": "Microphone tones",
     "dictationSounds_puck": "Rich",
     "dictationSounds_sine": "Sine",
@@ -504,7 +504,7 @@
         "items": [
           "The ☰ menu is a short list (display, dictation, reading aloud, start folder, notifications, handover, app); each entry opens a window of its own right below the button, and changes are saved at once.",
           "Font, font size, line spacing and lines per scroll step – stored on this device.",
-          "The settings for dictation (CPU or GPU, send at once) and reading aloud (engine, speed, pitch, saying the agent’s name, maximum length) live on the server and are the same on every device; a change reaches all open devices. Speed and pitch are fields that take a comma or a dot: empty, the TTS-Suite’s own setting applies, a value overrides it. Font, scrolling, the browser voice, reading by itself, the view per agent and the columns stay on the device.",
+          "The settings for reading aloud (speed, pitch, saying the agent’s name, maximum length) live on the server and are the same on every device; a change reaches all open devices. Speed and pitch are fields that take a comma or a dot: empty, the TTS-Suite’s own setting applies, a value overrides it. Font, scrolling, the dictation (STT-Suite or browser, CPU or GPU, send at once, microphone, tones), what reads aloud, the browser voice, reading by itself, the view per agent and the columns stay on the device.",
           "**Push messages**: switch them on per device in the ☰ menu. You then get a message when an agent is done or waits for a permission or an answer; tapping it opens the agent. Only over HTTPS; on iPhones only in the installed app."
         ]
       }
