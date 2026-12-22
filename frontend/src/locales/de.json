@@ -879,6 +879,7 @@
     "empty": "Noch keine Antworten. Sie erscheinen, sobald der Agent etwas geschrieben hat.",
     "working": "Der Agent arbeitet noch …",
     "stopped": "Abgebrochen",
+    "stoppedByHandover": "Von Agent-Orc unterbrochen, weil die Übergabe geschrieben war",
     "stoppedEarly": "Abgebrochen, bevor der Agent begonnen hat",
     "permissionAnswer": "Antwort auf die Rückfrage",
     "allHint": "Alle Texte des Agenten, auch die Zwischenkommentare",

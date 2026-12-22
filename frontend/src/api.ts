@@ -168,10 +168,12 @@ export interface Turn {
   stops: Stop[]
 }
 
-/** The user stopped the answer here (Esc). */
+/** The answer was stopped here (Esc). */
 export interface Stop {
   id: string
   time: string
+  /** Agent-Orc pressed it after the handover was written, not the user. */
+  by_handover: boolean
 }
 
 /** What the STT-Suite uses per device: its engine and the model, like "parakeet fp32". */

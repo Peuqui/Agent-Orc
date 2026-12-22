@@ -14,6 +14,7 @@ from agent_orc.handover import (
     DONE,
     HANDOVER_FILE,
     SETTLED_SECONDS,
+    STOP_MARK_SECONDS,
     WORKING,
     HandoverAdvice,
     assess,
@@ -26,6 +27,7 @@ from agent_orc.handover import (
     read_handover_switches,
     resume_request_overdue,
     resume_request_taken,
+    stopped_by_handover,
 )
 from agent_orc.sessions import SESSION_ENV
 
@@ -130,3 +132,12 @@ def test_the_hook_is_known_from_the_settings_the_agent_started_with() -> None:
 def test_handovers_are_automatic_and_fresh_until_switched_off() -> None:
     switches = read_handover_switches()
     assert switches.auto and switches.fresh
+
+
+def test_only_a_stop_right_after_agent_orcs_esc_counts_as_its_own() -> None:
+    stopped_at = "2026-12-22T22:28:14.821Z"
+    stopped = 1797978494.821
+    assert stopped_by_handover(stopped_at, [stopped - 3600, stopped - 0.3])
+    assert not stopped_by_handover(stopped_at, [stopped + 1])
+    assert not stopped_by_handover(stopped_at, [stopped - STOP_MARK_SECONDS - 1])
+    assert not stopped_by_handover(stopped_at, [])

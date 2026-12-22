@@ -71,7 +71,7 @@ interface Shown {
   /** The agent's texts shown (all of them, or the last), for reading aloud. */
   texts: AnswerText[]
   /** What is shown below the request in the order it happened: the agent's texts, what the user typed in between
-   * and where the user stopped it. */
+   * and where it was stopped. */
   items: (({ kind: 'agent' } & AnswerText) | ({ kind: 'user' } & Interjection) | ({ kind: 'stop' } & Stop))[]
 }
 
@@ -349,8 +349,8 @@ function jogToTop(): void {
             </p>
           </div>
           <!-- Stopped with Esc: said here, as the answer above may look like any finished one. -->
-          <p v-else-if="item.kind === 'stop'" :data-anchor="item.id" class="flex items-center gap-1.5 text-sm text-highlight-200">
-            <AppIcon name="stop" />{{ $t('answers.stopped') }} · {{ formatMoment(new Date(item.time), locale) }}
+          <p v-else-if="item.kind === 'stop'" :data-anchor="item.id" class="flex items-center gap-1.5 text-sm" :class="item.by_handover ? 'text-soft' : 'text-highlight-200'">
+            <AppIcon name="stop" />{{ $t(item.by_handover ? 'answers.stoppedByHandover' : 'answers.stopped') }} · {{ formatMoment(new Date(item.time), locale) }}
           </p>
           <!-- The red edge of an unread answer changes colours only: the card's own left border turns red
                and an inset shadow widens it, which takes no room. A wider border given back by the padding

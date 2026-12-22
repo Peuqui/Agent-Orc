@@ -34,6 +34,7 @@ conversations before stay listed for the answers view.
 
 import json
 from dataclasses import asdict, dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +51,11 @@ CLEAR_COMMAND = "/clear"
 # Where each agent's handover stands, kept across restarts of the service: otherwise a restart
 # would take a handover already written for "not asked yet" and ask the same filling again.
 PROGRESS_FILE = "handover-progress.json"
+# When Agent-Orc interrupted each agent after its handover (seconds since the epoch), so the
+# answers view can tell these stops from the user's own: Claude writes the same mark for both.
+INTERRUPTS_FILE = "handover-interrupts.json"
+# Claude writes its stop mark at once; a stop later than this after the Esc was the user's.
+STOP_MARK_SECONDS = 10
 # Where a handover to a fresh session is written, in the agent's folder (kept out of git there).
 HANDOVER_FILE = Path(AGENT_ORC_DIR) / "handover.md"
 # Unchanged this long, the handover file counts as written: the agent's Write is done.
@@ -251,3 +257,22 @@ def read_state() -> HandoverState:
 
 def write_state(state: HandoverState) -> None:
     write_atomically(state_dir() / PROGRESS_FILE, state.as_json())
+
+
+def read_interrupts() -> dict[str, list[float]]:
+    """Per agent; empty before the first."""
+    path = state_dir() / INTERRUPTS_FILE
+    if not path.is_file():
+        return {}
+    stored: dict[str, list[float]] = json.loads(path.read_text(encoding="utf-8"))
+    return stored
+
+
+def write_interrupts(interrupts: dict[str, list[float]]) -> None:
+    write_atomically(state_dir() / INTERRUPTS_FILE, json.dumps(interrupts))
+
+
+def stopped_by_handover(stopped_at: str, interrupts: list[float]) -> bool:
+    """Whether a stop (Claude's ISO time) came from one of Agent-Orc's interrupts."""
+    stopped = datetime.fromisoformat(stopped_at).timestamp()
+    return any(pressed <= stopped <= pressed + STOP_MARK_SECONDS for pressed in interrupts)

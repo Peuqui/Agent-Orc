@@ -55,6 +55,7 @@ from agent_orc.events import ChangeNotifier
 from agent_orc.gpu_orc_client import GpuOrcError, Hold, TrafficLight
 from agent_orc.handover import (
     HandoverSwitches,
+    read_interrupts,
     read_state,
     take_resume_request,
     write_handover_switches,
@@ -1724,6 +1725,22 @@ def test_automatic_handover_setting_is_kept(
     assert client.get("/api/handover").json() == {**settings, "auto": False, "fresh": False}
 
 
+def stopped_turn(*stopped_at: float) -> str:
+    """A transcript with one request, stopped at these times (seconds since the epoch)."""
+    texts = [("request", stopped_at[0] - 1, "Work")]
+    texts += [(f"stop{at}", at, "[Request interrupted by user]") for at in stopped_at]
+    entries = [
+        {
+            "type": "user",
+            "uuid": uuid,
+            "timestamp": datetime.fromtimestamp(at, UTC).isoformat().replace("+00:00", "Z"),
+            "message": {"role": "user", "content": [{"type": "text", "text": text}]},
+        }
+        for uuid, at, text in texts
+    ]
+    return "".join(json.dumps(entry) + "\n" for entry in entries)
+
+
 @pytest.mark.parametrize(
     ("hooked", "woken_by_another_hook"), [(True, False), (True, True), (False, False)]
 )
@@ -1778,6 +1795,11 @@ def test_a_handover_to_a_fresh_session_clears_and_has_the_new_one_read_it(
         # Esc alone is no proof: nothing is cleared while the agent still counts as working.
         assert progress_becomes(client, "interrupting")
         assert not wait_for_text(client, session_id, "/clear")
+        # The answers view tells this stop from the user's own, an hour before.
+        [pressed] = read_interrupts()[session_id]
+        old.write_text(stopped_turn(pressed - 3600, pressed + 1), encoding="utf-8")
+        [turn] = client.get(f"/api/sessions/{session_id}/answers").json()
+        assert [stop["by_handover"] for stop in turn["stops"]] == [False, True]
         store_activity(session_id, busy=False)
         assert progress_becomes(client, "resumed")
         assert wait_for_text(client, session_id, "/clear")

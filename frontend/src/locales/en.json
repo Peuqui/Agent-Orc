@@ -879,6 +879,7 @@
     "empty": "No answers yet. They appear once the agent has written something.",
     "working": "The agent is still working …",
     "stopped": "Stopped",
+    "stoppedByHandover": "Interrupted by Agent-Orc because the handover was written",
     "stoppedEarly": "Stopped before the agent began",
     "permissionAnswer": "Answer to the permission request",
     "allHint": "Every text of the agent, the comments in between too",

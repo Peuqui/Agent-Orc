@@ -66,10 +66,12 @@ class Interjection:
 
 @dataclass
 class Stop:
-    """The user stopped the answer here (Esc)."""
+    """The answer was stopped here (Esc)."""
 
     id: str
     time: str
+    # Agent-Orc pressed it after the handover was written, not the user.
+    by_handover: bool = False
 
 
 @dataclass

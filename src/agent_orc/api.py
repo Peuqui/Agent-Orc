@@ -163,10 +163,13 @@ from agent_orc.handover import (
     has_session_start_hook,
     leave_resume_request,
     read_handover_switches,
+    read_interrupts,
     read_state,
     resume_request_overdue,
     resume_request_taken,
+    stopped_by_handover,
     write_handover_switches,
+    write_interrupts,
     write_state,
 )
 from agent_orc.handover import CLEARED as HANDOVER_CLEARED
@@ -1280,6 +1283,7 @@ def create_app(
     handovers = read_state()
     handover_progress, early_handovers = handovers.progress, handovers.early
     saved_handovers = handovers.as_json()
+    handover_interrupts = read_interrupts()
 
     def save_handovers() -> None:
         """Written only when something changed."""
@@ -1300,6 +1304,7 @@ def create_app(
         else:
             prompt = settings.prompt if nearly_full else settings.early_prompt
         type_line(session.id, prompt)
+        logger.info("%s: handover asked for (fresh session: %s)", session.id, fresh)
         handover_progress[session.id] = HANDOVER_ASKED
         if nearly_full:
             early_handovers.discard(session.id)
@@ -1333,6 +1338,7 @@ def create_app(
             if hooked:
                 leave_resume_request(session.id, prompt)
             type_line(session.id, CLEAR_COMMAND)
+            logger.info("%s: the agent rests, /clear typed for a fresh session", session.id)
             handover_progress[session.id] = HANDOVER_CLEARED
             return
         if hooked and not resume_request_taken(session.id):
@@ -1340,6 +1346,7 @@ def create_app(
             return
         type_line(session.id, prompt)
         drop_resume_request(session.id)
+        logger.info("%s: fresh session asked to read the handover", session.id)
         handover_progress[session.id] = HANDOVER_RESUMED
         handovers.fresh.discard(session.id)
         handovers.asked_at.pop(session.id, None)
@@ -1350,7 +1357,11 @@ def create_app(
         would, so the fresh session can start before Claude Code compacts. The key may not take,
         so the agent still counts as working until Claude says it rests (see handover.py); Esc
         is pressed once, as a second one would open Claude's rewind."""
+        # Noted before the key: Claude's stop mark is never older than it.
+        handover_interrupts.setdefault(session.id, []).append(time.time())
+        write_interrupts(handover_interrupts)
         sessions.press_escape(session.id)
+        logger.info("%s: handover written, Esc pressed by Agent-Orc", session.id)
         handover_progress[session.id] = HANDOVER_INTERRUPTING
 
     def fresh_handover_ready(session: AgentSession) -> None:
@@ -2705,6 +2716,8 @@ def create_app(
         # A new start is a new agent: no conversations of an earlier one in its answers view.
         handovers.previous.pop(started.id, None)
         save_handovers()
+        if handover_interrupts.pop(started.id, None) is not None:
+            write_interrupts(handover_interrupts)
         if body.workspace is not None:
             assign_workspace(started.id, body.workspace)
         return started
@@ -3153,6 +3166,9 @@ def create_app(
         ids = [turn.id for turn in found]
         if since_turn in ids:
             found = found[ids.index(since_turn) :]
+        interrupts = handover_interrupts.get(session_id, [])
+        for stop in (stop for turn in found for stop in turn.stops):
+            stop.by_handover = stopped_by_handover(stop.time, interrupts)
         return [asdict(turn) for turn in found]
 
     def agent_transcripts(session: AgentSession) -> list[Path]:
