@@ -38,6 +38,7 @@ CONFIG = UsageConfig(
     refilled_text="{label} refilled.",
     reset_notice_hours=24,
     reset_text="{count} {label} until {expires}.",
+    push_thresholds=[90, 95],
     reset_push_hours=[24, 4],
 )
 
@@ -77,7 +78,7 @@ class Setup:
         self.sessions = ["a", "b"]
         self.working = ["a"]
         self.typed: list[tuple[str, str]] = []
-        self.pushed: list[tuple[str, str]] = []
+        self.pushed: list[tuple[str, str, str]] = []
         self.extras_file = extras_file
         self.watcher = self.new_watcher()
 
@@ -88,7 +89,7 @@ class Setup:
             lambda: [SimpleNamespace(id=name) for name in self.sessions],  # type: ignore[misc]
             lambda session: session.id in self.working,
             lambda session, line: self.typed.append((session, line)),
-            lambda labels, text: self.pushed.append((labels, text)),
+            lambda kind, labels, text: self.pushed.append((kind, labels, text)),
             ask=self.ask,
             clock=lambda: self.now,
         )
@@ -303,6 +304,31 @@ def test_a_reset_about_to_lapse_is_told_once(setup: Setup) -> None:
     assert "1× Free (bis 24.12.) · 2× Fable (bis 09.03.) · 2x (bis 04.01." in usage["line"]
 
 
+def test_the_user_is_warned_once_per_push_threshold_until_the_limit_is_reset(setup: Setup) -> None:
+    def pushed() -> list[tuple[str, str]]:
+        messages = [(kind, about) for kind, about, _ in setup.pushed]
+        setup.pushed.clear()
+        return messages
+
+    # No agent has to work for it.
+    setup.working = []
+    setup.poll(70, 89.9)
+    assert pushed() == []
+    setup.poll(75, 91)
+    assert pushed() == [("usage", "Fable 91 %")]
+    # Neither a restart nor a figure that wavers repeats it.
+    setup.watcher = setup.new_watcher()
+    setup.poll(75, 89.6)
+    setup.poll(75, 92)
+    assert pushed() == []
+    # Both at once are one message; several thresholds passed as well.
+    setup.poll(96, 95)
+    assert pushed() == [("usage", "All 96 %, Fable 95 %")]
+    setup.poll(40, 0)
+    setup.poll(50, 90)
+    assert pushed() == [("usage", "Fable 90 %")]
+
+
 def test_the_user_is_reminded_of_a_reset_at_each_hour_until_it_is_removed(setup: Setup) -> None:
     setup.working = []
     setup.extras_file.write_text(
@@ -315,11 +341,12 @@ def test_the_user_is_reminded_of_a_reset_at_each_hour_until_it_is_removed(setup:
     setup.poll(10)
     setup.watcher = setup.new_watcher()
     setup.poll(10)
-    [(labels, text)] = setup.pushed
+    [(kind, labels, text)] = setup.pushed
+    assert kind == "reset"
     assert labels == "Free, Week"
     assert text.startswith("Free: 22.12. 22:30, Week: 22.12. 22:45\n21.12. 23:00: All 10 %")
     setup.poll(10, hours=19)
-    assert [labels for labels, _ in setup.pushed] == ["Free, Week", "Free, Week"]
+    assert [labels for _, labels, _ in setup.pushed] == ["Free, Week", "Free, Week"]
     # Redeemed and removed: no more reminders.
     setup.extras_file.write_text("")
     setup.poll(10)

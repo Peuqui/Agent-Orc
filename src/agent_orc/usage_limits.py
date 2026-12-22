@@ -1,6 +1,6 @@
 """The Claude account's usage limits for the agents: a file any session reads without cost, and a
-notice typed into working sessions when a limit runs full or a reset is about to lapse. Of such a
-reset the user hears as well, by a push message to the devices.
+notice typed into working sessions when a limit runs full or a reset is about to lapse. The user
+hears of both as well, by a push message to the devices.
 
 The figures come from Claude Code itself (`claude -p` with the control request `get_usage`, what
 its /usage shows): no tokens, and the account's credentials stay with Claude Code. Unlike the
@@ -324,7 +324,7 @@ class UsageWatcher:
         list_sessions: Callable[[], list[AgentSession]],
         is_working: Callable[[AgentSession], bool],
         type_line: Callable[[str, str], None],
-        push_reset: Callable[[str, str], None],
+        push: Callable[[str, str, str], None],
         ask: Callable[[UsageConfig], str] = ask_claude,
         clock: Callable[[], float] = time.time,
     ) -> None:
@@ -333,7 +333,7 @@ class UsageWatcher:
         self._list_sessions = list_sessions
         self._is_working = is_working
         self._type_line = type_line
-        self._push_reset = push_reset
+        self._push = push  # kind of the message (push-sw.js), what it is about, text
         self._ask = ask
         self._clock = clock
         self._failing = False
@@ -353,7 +353,7 @@ class UsageWatcher:
         history = self._add_to_history(limits, now)
         usage = describe(limits, extras, history, now, self._config.rate_hours)
         write_atomically(state_dir() / USAGE_FILE, json.dumps(usage, ensure_ascii=False, indent=1))
-        self._remind_user(extras, usage["line"], now)
+        self._tell_user(limits, extras, usage["line"], now)
         self._tell(limits, extras, usage["line"], now)
 
     def _note_failure(self, message: str) -> None:
@@ -376,11 +376,36 @@ class UsageWatcher:
         write_atomically(path, "".join(json.dumps(sample) + "\n" for sample in history))
         return history
 
-    def _remind_user(self, extras: Extras, line: str, now: float) -> None:
-        """A push message at each of the hours before a reset lapses, for as long as it is listed;
-        one for all resets due, as a second one would replace the first on the device."""
+    def _tell_user(self, limits: list[Limit], extras: Extras, line: str, now: float) -> None:
+        """What is due as push messages, each once; one for all limits and one for all resets, as a
+        second one would replace the first on the device."""
         path = state_dir() / PUSHED_FILE
         pushed = set(json.loads(path.read_text(encoding="utf-8")) if path.is_file() else [])
+        holding = self._warn_user(limits, line, pushed)
+        holding |= self._remind_user(extras, line, now, pushed)
+        write_atomically(path, json.dumps(sorted(holding)))
+
+    def _warn_user(self, limits: list[Limit], line: str, pushed: set[str]) -> set[str]:
+        """At each of the push thresholds, anew after the limit was reset; returns the keys of
+        those that hold."""
+        holding, due = set(), []
+        for limit in limits:
+            thresholds = self._config.push_thresholds
+            keys = {_threshold_key(limit, t) for t in thresholds if limit.percent >= t}
+            if keys - pushed:
+                due.append(f"{limit.label} {limit.percent:.0f} %")
+            # A figure that wavers around a threshold is not told twice.
+            holding |= keys | (
+                pushed
+                & {_threshold_key(limit, t) for t in thresholds} - self._undone(limit, thresholds)
+            )
+        if due:
+            self._push("usage", ", ".join(due), line)
+        return holding
+
+    def _remind_user(self, extras: Extras, line: str, now: float, pushed: set[str]) -> set[str]:
+        """At each of the hours before a reset lapses, for as long as it is listed; returns the
+        keys of those that hold."""
         holding, due = set(), []
         for reset in extras.resets:
             left = (_begins(reset.expires) - now) / HOUR
@@ -394,8 +419,8 @@ class UsageWatcher:
                 due.append(reset)
         if due:
             ends = ", ".join(f"{reset.label}: {_short_end(reset.expires)}" for reset in due)
-            self._push_reset(", ".join(reset.label for reset in due), f"{ends}\n{line}")
-        write_atomically(path, json.dumps(sorted(holding)))
+            self._push("reset", ", ".join(reset.label for reset in due), f"{ends}\n{line}")
+        return holding
 
     def _due(self, limits: list[Limit], extras: Extras, now: float) -> list[tuple[set[str], str]]:
         """The notices that hold now: the keys each settles, and its text."""
@@ -432,7 +457,7 @@ class UsageWatcher:
                 refilled = {
                     limit.label: gone
                     for limit in limits
-                    if (gone := self._thresholds_undone(limit) & known)
+                    if (gone := self._undone(limit, self._config.thresholds) & known)
                 }
                 texts = [self._config.refilled_text.format(label=label) for label in refilled]
                 texts += [text for keys, text in due if keys - known]
@@ -446,11 +471,12 @@ class UsageWatcher:
             # Also when typing into one failed: the others are not told again.
             write_atomically(path, json.dumps({key: sorted(keys) for key, keys in told.items()}))
 
-    def _thresholds_undone(self, limit: Limit) -> set[str]:
+    @staticmethod
+    def _undone(limit: Limit, thresholds: list[float]) -> set[str]:
         """The thresholds clearly above the limit's figure (not by rounding)."""
         return {
             _threshold_key(limit, threshold)
-            for threshold in self._config.thresholds
+            for threshold in thresholds
             if limit.percent < threshold - RESET_DROP
         }
 

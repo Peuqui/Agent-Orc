@@ -276,6 +276,8 @@ dictation:
 #   # Once, this many hours before a reset in usage-resets.yaml lapses.
 #   reset_notice_hours: 24
 #   reset_text: "Hinweis von Agent-Orc: {count}× „{label}“ verfällt am {expires}. Erinnere den Nutzer daran; löse den Reset nicht selbst ein."
+#   # Push messages to your devices, once per limit at each of these percentages until it is reset.
+#   push_thresholds: [90, 95]
 #   # Push messages to your devices, this many hours before a reset lapses, until you remove it from
 #   # usage-resets.yaml.
 #   reset_push_hours: [24, 12, 4]

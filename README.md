@@ -512,7 +512,8 @@ The limit of a single model stands in the page's usage bar, too, beside the week
 
 A Claude session that works is told by itself, once per threshold, when a limit was reset, and before
 one of your resets lapses. Resting sessions are left alone until they work again. Your own devices get
-a push message 24, 12 and 4 hours before a reset lapses, whether an agent works or not.
+a push message at 90 and 95 percent of a limit, and 24, 12 and 4 hours before a reset lapses, whether
+an agent works or not.
 
 Claude Code does not name the resets you may redeem, nor offers. Keep them in
 `~/.config/agent-orc/usage-resets.yaml`, and remove a reset once you have redeemed it (Agent-Orc never

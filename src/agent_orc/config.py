@@ -715,7 +715,9 @@ class UsageConfig(StrictModel):
     # The same this many hours before a reset of the user lapses, with {label}, {count}, {expires}.
     reset_notice_hours: float
     reset_text: str
-    # The user's devices get a push message at each of these hours before it lapses.
+    # The user's devices get a push message at each of these percentages of a limit ...
+    push_thresholds: list[float]
+    # ... and at each of these hours before a reset lapses.
     reset_push_hours: list[float]
 
     @model_validator(mode="after")

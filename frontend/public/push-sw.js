@@ -12,6 +12,7 @@ const PUSH_TEXTS = {
     limited: '{folder}: Limit erreicht',
     unsent: '{folder}: geplanter Prompt nicht gesendet',
     reset: '{folder} verfällt bald',
+    usage: 'Kontingent fast voll: {folder}',
   },
   en: {
     done: '{folder} is done',
@@ -22,6 +23,7 @@ const PUSH_TEXTS = {
     limited: '{folder}: usage limit reached',
     unsent: '{folder}: scheduled prompt not sent',
     reset: '{folder} lapses soon',
+    usage: 'Usage limit nearly reached: {folder}',
   },
 }
 
