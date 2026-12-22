@@ -95,11 +95,14 @@ terminal:
 # another hook wakes it with: the profile's SessionStart hook agent-session-start puts it into
 # the context before any turn runs; then it is typed as well, as the user's own word. Claude Code
 # reads hooks when the agent starts: one started without the hook gets it typed right after
-# /clear.
+# /clear. The interrupt is waited for (the agent rests) before /clear is typed; if the new
+# conversation has not started resume_wait_seconds after it, the handover is given up, you are
+# told, and the agent goes on in the conversation it has.
 handover:
   advice_percent: 75
   compact_percent: 92
   reserve_percent: 12
+  resume_wait_seconds: 60
   prompt: "Your context is nearly full: Claude Code will compact it shortly. Pause your task and write a handover document for the next session now, from what you know, without reading files first: goal, current state, decisions made, open tasks and next steps, with the files that matter. Save it in the project and tell me its path. Then go on in the same turn: if the next step of your task can be done, do it, without asking and without only announcing it. If it waits for something you do not control (a peer, a running job, a time), say in one sentence \"I am waiting for …\", set a background watcher that wakes you, and only then end the turn. After the compaction, carry on with the step from the summary at once, without recapping first."
   early_prompt: "Write a handover document for the next session: goal, current state, decisions made, open tasks and next steps, with the files that matter. Save it in the project and tell me its path. Then go on in the same turn: if the next step of a task you are in the middle of can be done, do it, without asking and without only announcing it. If it waits for something you do not control (a peer, a running job, a time), say in one sentence \"I am waiting for …\", set a background watcher that wakes you, and only then end the turn."
   fresh_prompt: "Your context is nearly full. Instead of letting Claude Code compact it, you hand over to a fresh session: write a handover document to {file} now (replace one that is there), from what you know, without reading files first, and short (about one page: the next session reads the files itself): goal, current state, decisions made, open tasks and the next step, with the files that matter. Also name what runs in the background (jobs, watchers) with its command and log file, so the next session can take it up again. Then end your turn without further work: Agent-Orc starts a new session right away that goes on from the document."

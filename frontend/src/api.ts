@@ -257,7 +257,7 @@ export interface ExistingPath {
   kind: 'file' | 'folder'
 }
 
-export type HandoverProgress = 'asked' | 'working' | 'done' | 'advised' | 'cleared' | 'resumed'
+export type HandoverProgress = 'asked' | 'working' | 'interrupting' | 'done' | 'advised' | 'cleared' | 'resumed'
 
 export interface HandoverSettings {
   auto: boolean

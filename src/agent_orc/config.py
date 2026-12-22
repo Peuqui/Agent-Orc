@@ -134,6 +134,9 @@ class HandoverConfig(StrictModel):
     # agent while automatic handovers are on): room for the request, the document and what the
     # agent still does meanwhile.
     reserve_percent: int
+    # How long after /clear the new conversation may take to start before the handover to a
+    # fresh session is given up (the /clear did not get through).
+    resume_wait_seconds: int
     # Typed into the agent to ask for its handover once its context is nearly full.
     prompt: str
     # Typed into the agent when the user asks for a handover before that (the agent's menu).
@@ -150,6 +153,8 @@ class HandoverConfig(StrictModel):
             raise ValueError("handover: advice_percent and compact_percent are shares, 1 to 100")
         if not 0 < self.reserve_percent < self.compact_percent:
             raise ValueError("handover: reserve_percent must be above 0 and below compact_percent")
+        if self.resume_wait_seconds <= 0:
+            raise ValueError("handover: resume_wait_seconds must be above 0")
         return self
 
 

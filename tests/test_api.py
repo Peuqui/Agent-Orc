@@ -1775,6 +1775,10 @@ def test_a_handover_to_a_fresh_session_clears_and_has_the_new_one_read_it(
         handover = home / "projects" / ".agent-orc" / "handover.md"
         handover.parent.mkdir(exist_ok=True)
         handover.write_text("# Übergabe\n", encoding="utf-8")
+        # Esc alone is no proof: nothing is cleared while the agent still counts as working.
+        assert progress_becomes(client, "interrupting")
+        assert not wait_for_text(client, session_id, "/clear")
+        store_activity(session_id, busy=False)
         assert progress_becomes(client, "resumed")
         assert wait_for_text(client, session_id, "/clear")
         [request] = taken
@@ -1788,6 +1792,41 @@ def test_a_handover_to_a_fresh_session_clears_and_has_the_new_one_read_it(
         # The new conversation is small: the next filling starts anew.
         report_context(session_id, 10, home / ".claude" / "projects" / "-p" / "new.jsonl")
         assert progress_becomes(client, None)
+
+
+def test_a_clear_that_does_not_get_through_gives_the_handover_up(
+    config: Config, clock: FakeClock, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_STATE_HOME", str(home / "state"))
+    shortened = config.handover.model_copy(update={"resume_wait_seconds": 1})
+    config = config.model_copy(update={"handover": shortened})
+    told: list[str] = []
+    monkeypatch.setattr("agent_orc.api.deliver", lambda message, push: told.append(message["kind"]))
+    with automatic_handovers(config, clock, monkeypatch, auto=True, fresh=True) as client:
+        client.post("/api/login", json={"password": PASSWORD})
+        session_id = start_shell(client, home / "projects")
+        old = home / ".claude" / "projects" / "-p" / "old.jsonl"
+        old.parent.mkdir(parents=True)
+        old.write_text("", encoding="utf-8")
+        session_start = {"type": "command", "command": "agent-orc agent-session-start"}
+        write_agent_settings(session_id, {"hooks": {"SessionStart": [{"hooks": [session_start]}]}})
+        report_context(session_id, 85, old)
+        assert progress_becomes(client, "asked")
+        monkeypatch.setattr("agent_orc.handover.SETTLED_SECONDS", 0)
+        handover = home / "projects" / ".agent-orc" / "handover.md"
+        handover.parent.mkdir(exist_ok=True)
+        handover.write_text("# Übergabe\n", encoding="utf-8")
+        # The shell takes /clear as typed text: no conversation starts.
+        assert progress_becomes(client, "cleared")
+        assert progress_becomes(client, "done")
+        assert "handover_failed" in told
+        # The request is gone, so a later /clear by hand reads no outdated handover.
+        assert take_resume_request(session_id) is None
+        # Once this filling is over, the next one is asked for again.
+        report_context(session_id, 10, old)
+        assert progress_becomes(client, None)
+        report_context(session_id, 85, old)
+        assert progress_becomes(client, "asked")
 
 
 def test_push_subscription_and_test_message(

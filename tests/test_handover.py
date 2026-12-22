@@ -1,5 +1,6 @@
 import json
 import os
+import time
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,7 @@ from agent_orc.handover import (
     has_session_start_hook,
     leave_resume_request,
     read_handover_switches,
+    resume_request_overdue,
     resume_request_taken,
 )
 from agent_orc.sessions import SESSION_ENV
@@ -31,6 +33,7 @@ CONFIG = HandoverConfig(
     advice_percent=75,
     compact_percent=92,
     reserve_percent=12,
+    resume_wait_seconds=60,
     prompt="p",
     early_prompt="e",
     fresh_prompt="write {file}",
@@ -96,6 +99,15 @@ def test_the_new_conversation_takes_the_request_left_for_it(
     assert capsys.readouterr().out == ""
     drop_resume_request("agent-1")
     assert not resume_request_taken("agent-1")
+
+
+def test_a_request_no_conversation_takes_is_overdue() -> None:
+    # Gone: nothing to wait for.
+    assert resume_request_overdue("agent-1", 60, now=0.0)
+    leave_resume_request("agent-1", "read it")
+    left = time.time()
+    assert not resume_request_overdue("agent-1", 60, now=left + 50)
+    assert resume_request_overdue("agent-1", 60, now=left + 61)
 
 
 def test_the_hook_is_known_from_the_settings_the_agent_started_with() -> None:

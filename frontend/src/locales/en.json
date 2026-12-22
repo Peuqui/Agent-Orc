@@ -659,6 +659,7 @@
     "handover": {
       "asked": "handover asked",
       "working": "handover in progress",
+      "interrupting": "handover written, interrupting the agent",
       "done": "handover written",
       "advised": "handover advised",
       "cleared": "fresh session starting",

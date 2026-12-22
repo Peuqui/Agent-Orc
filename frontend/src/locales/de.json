@@ -659,6 +659,7 @@
     "handover": {
       "asked": "Übergabe angefordert",
       "working": "Übergabe läuft",
+      "interrupting": "Übergabe liegt vor, Agent wird unterbrochen",
       "done": "Übergabe liegt vor",
       "advised": "Übergabe empfohlen",
       "cleared": "Frische Sitzung beginnt",

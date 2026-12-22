@@ -164,12 +164,14 @@ from agent_orc.handover import (
     leave_resume_request,
     read_handover_switches,
     read_state,
+    resume_request_overdue,
     resume_request_taken,
     write_handover_switches,
     write_state,
 )
 from agent_orc.handover import CLEARED as HANDOVER_CLEARED
 from agent_orc.handover import DONE as HANDOVER_DONE
+from agent_orc.handover import INTERRUPTING as HANDOVER_INTERRUPTING
 from agent_orc.handover import RESUMED as HANDOVER_RESUMED
 from agent_orc.handover import WORKING as HANDOVER_WORKING
 from agent_orc.history import (
@@ -1345,12 +1347,38 @@ def create_app(
     def interrupt_after_handover(session: AgentSession) -> None:
         """The handover file is written while the agent works on: it went back to its task after
         writing, as an agent asked in the middle of its work tends to. Interrupted as the user
-        would, so the fresh session can start before Claude Code compacts. Claude runs no Stop hook
-        on an interrupt, so the agent counts as resting from here."""
+        would, so the fresh session can start before Claude Code compacts. The key may not take,
+        so the agent still counts as working until Claude says it rests (see handover.py); Esc
+        is pressed once, as a second one would open Claude's rewind."""
         sessions.press_escape(session.id)
-        store_activity(session.id, busy=False)
+        handover_progress[session.id] = HANDOVER_INTERRUPTING
+
+    def fresh_handover_ready(session: AgentSession) -> None:
+        """Interrupted or ended by itself: the agent rests with its handover written."""
         handover_progress[session.id] = HANDOVER_DONE
         deliver(agent_message("handover_done", session.id, session.name, ""), config.push)
+
+    def give_up_overdue_handover(session: AgentSession) -> bool:
+        """/clear did not start a new conversation: without this, the wait would never end and
+        the agent never be asked again. True if given up."""
+        wait = config.handover.resume_wait_seconds
+        if resume_request_taken(session.id) or not has_session_start_hook(session.id):
+            return False
+        if not resume_request_overdue(session.id, wait, time.time()):
+            return False
+        logger.warning(
+            "%s: no new conversation %s s after /clear, handover given up", session.id, wait
+        )
+        drop_resume_request(session.id)
+        # The conversation goes on, so it is not one before the present one.
+        before = handovers.previous.get(session.id)
+        if before and before[-1] == str(session_transcript(session)):
+            before.pop()
+        handover_progress[session.id] = HANDOVER_DONE
+        handovers.fresh.discard(session.id)
+        handovers.asked_at.pop(session.id, None)
+        deliver(agent_message("handover_failed", session.id, session.name, ""), config.push)
+        return True
 
     def cache_entry(cache: CacheState | None) -> dict[str, float | str] | None:
         """When the cache expires (the page counts down itself) and how long before that its age
@@ -1466,7 +1494,13 @@ def create_app(
             # Handed over to a fresh session: on until the new conversation has its request,
             # whatever its context reports meanwhile.
             progress = handover_progress.get(session.id)
+            if session.id in handovers.fresh and progress == HANDOVER_INTERRUPTING:
+                if session.running and not session_busy(session):
+                    fresh_handover_ready(session)
+                continue
             if session.id in handovers.fresh and progress in (HANDOVER_DONE, HANDOVER_CLEARED):
+                if progress == HANDOVER_CLEARED and give_up_overdue_handover(session):
+                    continue
                 if session.running and can_take_handover(session):
                     hand_over_to_fresh_session(session, progress)
                 continue

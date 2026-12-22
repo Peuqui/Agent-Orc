@@ -21,6 +21,11 @@ no compaction, and the new conversation starts small. The request to read the fi
 must come first in it, before what any other hook wakes the agent with (AI-Connect reports a
 message that came during the handover at once). So it is left for the new conversation's
 SessionStart hook, which Claude Code runs to its end before the conversation takes anything in.
+An interrupt is only asked for, never taken for done: the agent counts as resting once Claude
+says so (the Stop hook of a turn that ran out, or the stop mark in the transcript), and only then
+comes /clear. Should the new conversation not start within the configured time all the same, the
+handover is given up: the request is dropped, the user is told, and the agent goes on in the
+conversation it has.
 Then Agent-Orc types the request as well: it starts the agent when nothing else woke it, and a
 model may not follow an instruction that only came from a hook. Claude Code reads hooks only when
 the agent starts: one started without the hook gets the request typed right after /clear. The
@@ -54,6 +59,8 @@ SETTLED_SECONDS = 3
 ASKED = "asked"
 WORKING = "working"
 DONE = "done"
+# The handover is written and Esc pressed; until the agent rests.
+INTERRUPTING = "interrupting"
 ADVISED = "advised"
 # Handed over to a fresh session: /clear typed, then the request to read the handover.
 CLEARED = "cleared"
@@ -156,6 +163,13 @@ def take_resume_request(session_id: str) -> str | None:
 def resume_request_taken(session_id: str) -> bool:
     """The new conversation has started and taken the request into its context."""
     return _taken_file(session_id).is_file()
+
+
+def resume_request_overdue(session_id: str, wait_seconds: int, now: float) -> bool:
+    """No conversation has taken the request for this long after /clear (it was written just
+    before it), or it is gone: the /clear did not get through."""
+    path = _resume_file(session_id)
+    return not path.is_file() or now - path.stat().st_mtime >= wait_seconds
 
 
 def drop_resume_request(session_id: str) -> None:
