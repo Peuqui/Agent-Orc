@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -4726,3 +4726,52 @@ def test_nothing_is_typed_into_a_dialog_and_its_keys_are_pressed(
         refused = client.post(f"{url}/message", json={"text": "hello"})
         assert (refused.status_code, refused.json()["error"]) == (409, "AwaitingAnswerError")
         assert client.post(f"{url}/dialog-key", json={"key": "enter"}).status_code == 204
+
+
+def test_an_agent_with_the_switch_on_gets_its_yes_after_the_countdown(
+    client: TestClient, clock: FakeClock, home: Path
+) -> None:
+    session_id = start_shell(client, home / "projects")
+    url = f"/api/sessions/{session_id}"
+
+    def due_of(request_id: str) -> float | None:
+        listed = client.get("/api/sessions").json()[0]["approvals"]
+        due: float | None = next(a["auto_yes_at"] for a in listed if a["id"] == request_id)
+        return due
+
+    def until(condition: Callable[[], bool]) -> None:
+        for _ in range(100):
+            if condition():
+                return
+            time.sleep(0.05)
+        raise AssertionError("not in time")
+
+    with client:
+        push = open_request(session_id, PUSH_HOOK)
+        held = open_request(session_id, {"tool_name": "Write", "tool_input": {"file_path": "/w/a"}})
+        delete = open_request(
+            session_id, {"tool_name": "Bash", "tool_input": {"command": "rm a.txt"}}
+        )
+        time.sleep(1)
+        assert due_of(push.id) is None
+        assert client.put(f"{url}/auto-yes", json={"enabled": True}).status_code == 204
+        until(lambda: due_of(push.id) == clock() + 30 and due_of(held.id) is not None)
+        assert due_of(delete.id) is None
+        assert client.post(f"{url}/approval/{held.id}/hold").status_code == 204
+        clock.advance(29)
+        time.sleep(1)
+        assert len(open_requests()) == 3
+        clock.advance(1)
+        until(lambda: {r.id for r in open_requests()} == {held.id, delete.id})
+        assert wait_for_decision(push.id) == Decision(allow=True)
+        # Well past the time: the held one and the listed command still wait.
+        clock.advance(3600)
+        time.sleep(1)
+        assert {r.id for r in open_requests()} == {held.id, delete.id}
+        # Switched off: a new request waits for the user.
+        assert client.put(f"{url}/auto-yes", json={"enabled": False}).status_code == 204
+        later = open_request(session_id, PUSH_HOOK)
+        time.sleep(1)
+        assert due_of(later.id) is None
+    assert client.post(f"{url}/approval/nope/hold").status_code == 404
+    assert client.put("/api/sessions/nope/auto-yes", json={"enabled": True}).status_code == 404

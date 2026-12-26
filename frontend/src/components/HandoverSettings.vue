@@ -9,7 +9,7 @@ import ToggleSwitch from './ToggleSwitch.vue'
 // the server, which does it also when no device is open. The shares come from its config.
 const toast = useToast()
 const settings = ref<HandoverSettings | null>(null)
-const { keepWarmMaxPings } = useSettings()
+const { keepWarmMaxPings, autoYesSeconds } = useSettings()
 
 onMounted(async () => {
   try {
@@ -51,5 +51,10 @@ async function change(current: HandoverSettings, wanted: { auto?: boolean; fresh
       <input v-model.lazy.number="keepWarmMaxPings" type="number" min="1" max="48" step="1" class="input text-sm text-main" />
     </label>
     <p class="mt-1 text-xs text-hint">{{ $t('keepWarm.maxPingsHint') }}</p>
+    <label class="mt-4 flex flex-col gap-1 border-t border-line pt-3">
+      {{ $t('autoYes.seconds') }}
+      <input v-model.lazy.number="autoYesSeconds" type="number" min="0" max="3600" step="1" class="input text-sm text-main" />
+    </label>
+    <p class="mt-1 text-xs text-hint">{{ $t('autoYes.secondsHint') }}</p>
   </div>
 </template>

@@ -125,6 +125,9 @@ limit_resume:
 # without words stops the agent, as Esc does.
 approvals:
   instead_prompt: "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). To tell you how to proceed, the user said:\n{message}"
+  # An agent can answer its requests with yes by itself (the check mark with an A at its name). A
+  # command with one of these words in it waits for you all the same, as do questions and plans.
+  always_ask_commands: [rm, ssh]
 
 # Notifications on your devices (switched on per device in the settings menu): an agent finished
 # its answer or waits for you. Needs HTTPS (or localhost) and, on iPhones, the installed app.

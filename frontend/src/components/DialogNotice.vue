@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { type AgentSession, type DialogKey } from '../api'
 import AppIcon from './AppIcon.vue'
+import WaitingSince from './WaitingSince.vue'
 import { sessionName, useSessions } from '../composables/useSessions'
 import { useApi } from '../composables/useHostContext'
 import { useToast } from '../composables/useToast'
@@ -43,6 +44,7 @@ async function press(key: DialogKey): Promise<void> {
       <button type="button" class="btn-icon -mt-1 -mr-2 size-8 shrink-0" :aria-label="$t('common.close')" :title="$t('common.close')" @click="emit('fold')">×</button>
     </div>
     <span class="text-highlight-200">{{ $t('dialog.title') }}</span>
+    <WaitingSince :since="session.dialog.since" />
     <pre class="max-h-64 overflow-auto rounded bg-sunken/60 px-2 py-1 font-mono text-xs whitespace-pre-wrap text-main select-text">{{ session.dialog.text }}</pre>
     <div class="flex flex-wrap gap-2">
       <button

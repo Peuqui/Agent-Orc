@@ -188,6 +188,8 @@ class ApprovalsConfig(StrictModel):
 
     # Sent to the agent with a denial that says what to do instead; {message}: the user's words.
     instead_prompt: str
+    # Shell commands that wait for the user although the agent's switch answers with yes.
+    always_ask_commands: list[str]
 
 
 class LimitResumeConfig(StrictModel):

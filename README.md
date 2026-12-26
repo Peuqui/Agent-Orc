@@ -68,6 +68,12 @@ that run Agent-Orc can be shown in the same app, through an SSH tunnel ([Several
   the top of every page; × (or a press beside the banner, or Escape) folds it into a red pill in
   the header that a tap opens again. Folding sends nothing, the agent keeps waiting; its next
   request shows open again.
+- Automatic yes per agent: the check mark with an “A” next to its name answers its requests with yes
+  after a visible countdown (30 s by default, in the settings menu), always only this one time; “Stop
+  countdown” on the card stops it for that request. Commands containing one of the words in
+  `approvals.always_ask_commands` (`rm` and `ssh` by default), questions with choices and plans
+  still wait for you. Only the command's text is checked: Agent-Orc does not see what a script it
+  calls does. Every waiting request shows when it was asked and how long the agent has waited.
 - Backends: `agent-orc backend` runs Claude Code on local models (e.g. vLLM or llama-swap) or
   with other providers (e.g. Qwen on Alibaba's DashScope). The start dialog then offers the
   models and their reasoning levels, with a note per model (such as how long it is free to

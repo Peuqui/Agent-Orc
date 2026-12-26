@@ -597,6 +597,7 @@
     "escape": "Cancel"
   },
   "approval": {
+    "waitingSince": "Asked {asked} · waiting for {time}",
     "fieldAnswers": "Text from the field below goes to Claude as “no, do this instead” too.",
     "fieldLocked": "Several requests are open: answer them on the cards; the field below is locked meanwhile.",
     "chip": "{agent} waits for your approval. Tap to expand.",
@@ -676,6 +677,17 @@
     "autoHint": "Claude Code compacts the context by itself at about {compact} %, and the agent cannot see how full it is. From {advice} % on the card advises a handover. Switched on: once less than {reserve} % is left before that, Agent-Orc types the request for a handover document into the agent itself, also while it works (not while a permission is open). Switched off: from {advice} % on a notification comes, and “Ask for a handover” on the card asks for it. Once per filling, again only after a compaction or a restart; also when no device is open.",
     "fresh": "Hand over to a fresh session",
     "freshHint": "Instead of going on after the handover and being compacted later, the agent writes it to .agent-orc/handover.md; once it is written, Agent-Orc interrupts it, starts a new conversation in the same folder with /clear and has it read the handover and go on, before anything else it is woken with. Saves the compaction; the answers view shows both conversations. Only together with automatic handovers."
+  },
+  "autoYes": {
+    "countdown": "Automatic yes in {time}",
+    "hold": "Stop countdown",
+    "seconds": "Automatic yes: waiting time in seconds",
+    "secondsHint": "How long a request waits for you before an agent with automatic yes switched on gets its yes. “Stop countdown” on the card, or typing a denial, stops the countdown. Applies to the agents on every machine.",
+    "label": "auto yes",
+    "onHint": "This agent’s requests get a yes after the waiting time. Still waiting for you: commands with {commands}, questions and plans. Click to switch off.",
+    "offHint": "This agent’s requests wait for you. Click to answer them with yes automatically, except commands with {commands}, questions and plans.",
+    "switchedOn": "{name}: requests now get a yes automatically after the waiting time. Still waiting for you: commands with {commands}, questions and plans.",
+    "switchedOff": "{name}: requests wait for you again."
   },
   "keepWarm": {
     "label": "keep warm",

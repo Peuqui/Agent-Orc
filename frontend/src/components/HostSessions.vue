@@ -9,6 +9,7 @@ import BroadcastButton from './BroadcastButton.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import ModelDialog from './ModelDialog.vue'
 import CacheAge from './CacheAge.vue'
+import AutoYesToggle from './AutoYesToggle.vue'
 import KeepWarmToggle from './KeepWarmToggle.vue'
 import ContextMeter from './ContextMeter.vue'
 import ReasoningControl from './ReasoningControl.vue'
@@ -359,6 +360,7 @@ function resumeWith(session: AgentSession, model: string | null, effort: string 
             <h2 class="font-semibold">{{ sessionName(session) }}</h2>
             <CacheAge v-if="session.running" :session="session" />
             <KeepWarmToggle v-if="session.running" :session="session" />
+            <AutoYesToggle v-if="session.running" :session="session" />
             <span class="min-w-0 truncate text-xs text-muted">{{ session.path }}</span>
             <span class="text-sm text-dim">
               {{ labels.get(session.profile) ?? session.profile }}

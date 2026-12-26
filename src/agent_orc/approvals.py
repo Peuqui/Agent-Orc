@@ -18,6 +18,10 @@ it. Its tool call closes it, or Claude ends the hook when the subagent is stoppe
 While a request holds up the terminal, the server types nothing into it: the text and its Enter
 would answer the dialog. A message sent then is the answer itself (api.py).
 
+An agent whose switch says so (switches.py) gets its yes from the server after a countdown
+(auto_yes_seconds in shared_settings.py), unless the user answers or holds the request first: always
+only this once, never "don't ask again". Commands the config lists, questions and plans still wait.
+
 The answers are those of the terminal: yes (maybe with "don't ask again"), or no with what Claude
 should do instead, or no without a word, which stops Claude as Esc does. Claude's plan approval
 (ExitPlanMode) is answered with the permission mode to work on in, or with what to change.
@@ -26,6 +30,7 @@ should do instead, or no without a word, which stops Claude as Esc does. Claude'
 import hashlib
 import json
 import os
+import re
 import signal
 import time
 import uuid
@@ -38,11 +43,15 @@ from agent_orc.state import state_dir, write_atomically
 APPROVALS_DIR = "approvals"
 REQUEST_SUFFIX = ".request.json"
 DECISION_SUFFIX = ".decision.json"
+# Marks a request whose automatic yes the user stopped; a file, so a restart does not start it anew.
+HELD_SUFFIX = ".held"
 # Tool input fields that say what a request is about, in order of preference.
 SUBJECT_FIELDS = ("command", "file_path", "url", "pattern", "path")
 MAX_SUBJECT_CHARS = 500
 # Claude's request to leave plan mode; it takes an allowance only with its input handed back.
 PLAN_APPROVAL_TOOL = "ExitPlanMode"
+# Claude's question with answers to choose from: a yes says nothing to it.
+QUESTION_TOOL = "AskUserQuestion"
 # The permission mode Claude plans in, which an approved plan leaves.
 PLAN_MODE = "plan"
 # Only a process running this command is ended as a waiting hook (pids get reused).
@@ -67,6 +76,8 @@ class ApprovalRequest:
     pid: int
     # Tool and input, to recognise the tool call once it ran without the web app.
     call: str
+    # When the agent asked, in seconds since the epoch.
+    asked_at: float
     # What Claude Code offers instead of asking again ("Yes, and don't ask again for ..."), as it
     # sent them: permission update entries (addRules, setMode, addDirectories, ...). Optional in
     # the hook input; a request without them can only be allowed or denied once.
@@ -106,6 +117,10 @@ def _decision_file(request_id: str) -> Path:
     return approvals_dir() / f"{request_id}{DECISION_SUFFIX}"
 
 
+def _held_file(request_id: str) -> Path:
+    return approvals_dir() / f"{request_id}{HELD_SUFFIX}"
+
+
 def subject_of(tool_input: dict[str, Any]) -> str:
     for name in SUBJECT_FIELDS:
         value = tool_input.get(name)
@@ -130,6 +145,7 @@ def open_request(session: str, hook: dict[str, Any]) -> ApprovalRequest:
         description=description if isinstance(description, str) else None,
         pid=os.getpid(),
         call=call_key(hook["tool_name"], tool_input),
+        asked_at=time.time(),
         suggestions=hook.get("permission_suggestions") or [],
         plan=tool_input["plan"] if hook["tool_name"] == PLAN_APPROVAL_TOOL else None,
         agent=hook.get("agent_id"),
@@ -139,9 +155,30 @@ def open_request(session: str, hook: dict[str, Any]) -> ApprovalRequest:
     return request
 
 
+def may_answer_itself(request: ApprovalRequest, always_ask: list[str]) -> bool:
+    """Whether an agent's switch may say yes to this request. Not to a held one, to a question or a
+    plan, whose answer is a choice, and not to a shell command with one of the words `always_ask`
+    anywhere in it (also behind a path, in a chain or in quotes). A word that only looks like the
+    command makes the user decide once too often, never once too seldom."""
+    if request.tool in (QUESTION_TOOL, PLAN_APPROVAL_TOOL) or _held_file(request.id).is_file():
+        return False
+    command = request.input.get("command")
+    if not isinstance(command, str):
+        return True
+    return not any(
+        re.search(rf"(?<![\w-]){re.escape(word)}(?![\w-])", command) for word in always_ask
+    )
+
+
 def close_request(request_id: str) -> None:
     _request_file(request_id).unlink(missing_ok=True)
     _decision_file(request_id).unlink(missing_ok=True)
+    _held_file(request_id).unlink(missing_ok=True)
+
+
+def hold(request: ApprovalRequest) -> None:
+    """The request waits for the user, whatever its agent's switch says."""
+    _held_file(request.id).touch()
 
 
 def wait_for_decision(request_id: str) -> Decision:

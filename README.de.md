@@ -58,6 +58,12 @@ einen SSH-Tunnel ([Mehrere Rechner](#mehrere-rechner)).
   nach 30 s kommt eine Benachrichtigung.
 - Benachrichtigungen aufs Handy oder den Rechner, wenn ein Agent fertig ist oder auf eine
   Freigabe oder Antwort wartet (Web Push, pro Gerät einschaltbar); Antippen öffnet den Agenten.
+- Automatisches Ja je Agent: Der Haken mit „A“ neben seinem Namen beantwortet seine Anfragen nach
+  einer sichtbaren Wartezeit (Voreinstellung 30 s, im Einstellungsmenü) mit Ja, immer nur dieses eine
+  Mal; „Countdown stoppen“ auf der Karte stoppt das für diese Anfrage. Auf dich
+  warten weiter Befehle, in denen eines der Wörter aus `approvals.always_ask_commands` vorkommt
+  (Voreinstellung `rm` und `ssh`), Rückfragen mit Auswahl und Pläne. Geprüft wird der Befehlstext: Was ein aufgerufenes Skript selbst tut, sieht Agent-Orc
+  nicht. Jede wartende Anfrage zeigt, wann sie gestellt wurde und wie lange der Agent schon wartet.
 - Der Freigabe-Modus, in dem ein Agent startet, pro Projekt (Fragen, Bearbeiten, Auto, Planen;
   Voreinstellung Auto). Fragt ein Agent um Erlaubnis, zeigt seine Karte den Befehl mit
   „Erlauben“ (ein Tipp darauf zeigt alles, womit das Werkzeug aufgerufen wurde, in einem

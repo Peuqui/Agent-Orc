@@ -18,6 +18,7 @@ from agent_orc.approvals import (
     close_turn_requests,
     decide,
     hook_answer,
+    may_answer_itself,
     open_request,
     open_requests,
     subject_of,
@@ -257,3 +258,39 @@ def test_requests_leave_when_the_agents_turn_ends(state: Path) -> None:
     assert [request.session for request in open_requests()] == ["other-agent"]
     close_turn_requests(other.session)
     assert open_requests() == []
+
+
+def test_a_request_says_when_it_was_asked() -> None:
+    before = time.time()
+    request = open_request("garden-1", HOOK_INPUT)
+    assert before <= request.asked_at <= time.time()
+    assert open_requests()[0].asked_at == request.asked_at
+
+
+@pytest.mark.parametrize(
+    ("command", "answered"),
+    [
+        ("git push", True),
+        ("npm run format", True),
+        ("docker run --rm image", True),
+        ("ssh-keygen -l -f key.pub", True),
+        ("rm a.txt", False),
+        ("cd /w && rm -rf build", False),
+        ("cd /w;rm a", False),
+        ("/bin/rm a", False),
+        ("bash -c 'rm a'", False),
+        ("echo $(ssh host ls)", False),
+        ("ls\nrm a", False),
+    ],
+)
+def test_commands_of_the_list_wait_for_the_user(command: str, answered: bool) -> None:
+    hook = {"tool_name": "Bash", "tool_input": {"command": command}}
+    assert may_answer_itself(open_request("garden-1", hook), ["rm", "ssh"]) is answered
+
+
+def test_questions_and_plans_wait_for_the_user_and_other_tools_do_not() -> None:
+    question = {"tool_name": "AskUserQuestion", "tool_input": {"questions": []}}
+    write = {"tool_name": "Write", "tool_input": {"file_path": "/w/a", "content": "rm a"}}
+    assert not may_answer_itself(open_request("garden-1", question), [])
+    assert not may_answer_itself(open_request("garden-1", PLAN_HOOK_INPUT), [])
+    assert may_answer_itself(open_request("garden-1", write), ["rm"])

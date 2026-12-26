@@ -233,6 +233,10 @@ export interface Approval {
   modes: string[]
   /** Claude's id of the subagent that asks; null for the main agent. */
   agent: string | null
+  /** When the agent asked, in Unix seconds. */
+  asked_at: number
+  /** When it gets its automatic yes, in Unix seconds; null if it waits for the user. */
+  auto_yes_at: number | null
 }
 
 /** The answer to a request: yes (maybe with a suggestion, a plan with its mode), or no with what to
@@ -297,7 +301,7 @@ export interface AgentSession {
   // what to do instead); with more, the message field is locked.
   awaiting_answers: number
   /** A dialog waiting in the terminal that no permission request stands for. */
-  dialog: { id: string; text: string } | null
+  dialog: { id: string; text: string; since: number } | null
   // Set while a request Claude put back into the terminal's input field waits to be taken into
   // the message field (claimTakenBack).
   taken_back: string | null
@@ -338,6 +342,8 @@ export interface AgentSession {
   cache: { last_request: number; window_seconds: number; warning_seconds: number; kind: 'prompt_cache' | 'model' } | null
   /** Keeping the prompt cache or the local model warm (keepwarm.py): whether the profile has it, whether it is on for
    * this agent, and the prompts typed during this rest. */
+  /** Permission requests get a yes after a countdown, except shell commands with one of `always_ask`. */
+  auto_yes: { available: boolean; enabled: boolean; always_ask: string[] }
   keep_warm: { available: boolean; enabled: boolean; pings: number; max_pings: number }
   /** The answers show every text the agent wrote (the default), not only the summaries. Kept by
    * the server for every device, until the agent's session ends. */
@@ -587,6 +593,7 @@ export interface SharedSettings {
   speech_max_chars: number
   speech_voices: Record<string, string>
   keep_warm_max_pings: number
+  auto_yes_seconds: number
 }
 
 interface SendOptions {
@@ -807,6 +814,8 @@ function createApi(host?: string | null) {
     /** Everything the waiting tool call was made with. */
     approvalInput: (sessionId: string, requestId: string) =>
       request<Record<string, unknown>>('GET', `sessions/${encodeURIComponent(sessionId)}/approval/${requestId}`),
+    holdApproval: (sessionId: string, requestId: string) =>
+      request<void>('POST', `sessions/${encodeURIComponent(sessionId)}/approval/${requestId}/hold`),
     answerApproval: (sessionId: string, requestId: string, answer: ApprovalAnswer) =>
       request<void>('POST', `sessions/${encodeURIComponent(sessionId)}/approval`, {
         body: { request: requestId, ...answer },
@@ -864,6 +873,8 @@ function createApi(host?: string | null) {
       request<void>('POST', `sessions/${encodeURIComponent(sessionId)}/handover`),
     setKeepWarm: (sessionId: string, enabled: boolean) =>
       request<void>('PUT', `sessions/${encodeURIComponent(sessionId)}/keep-warm`, { body: { enabled } }),
+    setAutoYes: (sessionId: string, enabled: boolean) =>
+      request<void>('PUT', `sessions/${encodeURIComponent(sessionId)}/auto-yes`, { body: { enabled } }),
     setAnswersMode: (sessionId: string, allTexts: boolean) =>
       request<void>('PUT', `sessions/${encodeURIComponent(sessionId)}/answers-mode`, { body: { all_texts: allTexts } }),
     /** Whether handovers are asked for by themselves, and from which shares of the context. The user's,

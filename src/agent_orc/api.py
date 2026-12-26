@@ -63,6 +63,8 @@ from agent_orc.approvals import (
     ApprovalRequest,
     InvalidAnswerError,
     decide,
+    hold,
+    may_answer_itself,
     open_requests,
 )
 from agent_orc.attachments import (
@@ -725,6 +727,10 @@ class HandoverSwitchesRequest(BaseModel):
 
 
 class KeepWarmRequest(BaseModel):
+    enabled: bool
+
+
+class AutoYesRequest(BaseModel):
     enabled: bool
 
 
@@ -1400,21 +1406,19 @@ def create_app(
         return {**asdict(cache), "warning_seconds": warning}
 
     # The agents' switches, shared by every device and kept across restarts (see switches.py).
-    keep_warm_enabled, answers_summaries = read_switches()
-    saved_switches = (set(keep_warm_enabled), set(answers_summaries))
+    switches = read_switches()
+    saved_switches = switches.copy()
 
     def save_switches() -> None:
         """Written only when something changed."""
         nonlocal saved_switches
-        current = (set(keep_warm_enabled), set(answers_summaries))
-        if current != saved_switches:
-            write_switches(keep_warm_enabled, answers_summaries)
-            saved_switches = current
+        if switches != saved_switches:
+            write_switches(switches)
+            saved_switches = switches.copy()
 
     def reset_switches(session_id: str) -> None:
         """Back to the defaults, for a new agent (one that starts, not one that is restarted)."""
-        keep_warm_enabled.discard(session_id)
-        answers_summaries.discard(session_id)
+        switches.drop(session_id)
         save_switches()
 
     def keep_warm_max_pings() -> int:
@@ -1425,9 +1429,17 @@ def create_app(
         progress = keep_warm_progress.get(session.id)
         return {
             "available": profile is not None and profile.keep_warm is not None,
-            "enabled": session.id in keep_warm_enabled,
+            "enabled": session.id in switches.keep_warm,
             "pings": progress.pings if progress else 0,
             "max_pings": keep_warm_max_pings(),
+        }
+
+    def auto_yes_entry(session: AgentSession) -> dict[str, Any]:
+        profile = config.agents.get(session.profile)
+        return {
+            "available": profile is not None and profile.permission is not None,
+            "enabled": session.id in switches.auto_yes,
+            "always_ask": config.approvals.always_ask_commands,
         }
 
     def model_ttl_seconds(command: list[str]) -> int | None:
@@ -1622,8 +1634,7 @@ def create_app(
         listed = sessions.list()
         # An agent whose session has ended takes its switches with it.
         running = {s.id for s in listed if s.running}
-        keep_warm_enabled.intersection_update(running)
-        answers_summaries.intersection_update(running)
+        switches.keep_only(running)
         save_switches()
         for session_id in keep_warm_progress.keys() - {s.id for s in listed}:
             del keep_warm_progress[session_id]
@@ -1655,7 +1666,7 @@ def create_app(
             if handover_progress.get(session.id) == HANDOVER_ASKED:
                 continue
             pings = progress.pings if progress else 0
-            if session.id in keep_warm_enabled and keepwarm.due(
+            if session.id in switches.keep_warm and keepwarm.due(
                 keep_warm,
                 agent_cache(session),
                 clock(),
@@ -1819,14 +1830,14 @@ def create_app(
 
     def dialog_entry(
         session: AgentSession, requests: list[ApprovalRequest]
-    ) -> dict[str, str] | None:
+    ) -> dict[str, Any] | None:
         """The dialog to show for the agent: none a permission request stands or stood for."""
         dialog = dialogs.get(session.id)
         if dialog is None or blocking_requests(session, requests):
             return None
         if dialog.answered is not None and clock() - dialog.answered < DIALOG_ANSWERED_SECONDS:
             return None
-        return {"id": dialog.id, "text": dialog.text}
+        return {"id": dialog.id, "text": dialog.text, "since": dialog.since}
 
     def look_for_dialogs() -> bool:
         listed = sessions.list()
@@ -1845,6 +1856,32 @@ def create_app(
                 deliver(message, config.push)
             dialog.told = True
         return changed
+
+    # When the requests of agents that answer themselves get their yes, by request.
+    auto_yes_due: dict[str, float] = {}
+
+    def answer_by_switch(requests: list[ApprovalRequest]) -> None:
+        """Counts down the requests of agents whose switch says yes, and says it when it is time."""
+        counting = {
+            request.id: request
+            for request in requests
+            if request.session in switches.auto_yes
+            and may_answer_itself(request, config.approvals.always_ask_commands)
+        }
+        for request_id in auto_yes_due.keys() - counting.keys():
+            auto_yes_due.pop(request_id, None)
+        seconds = SharedSettings.model_validate(read_settings()).auto_yes_seconds
+        for request in counting.values():
+            if clock() < auto_yes_due.setdefault(request.id, clock() + seconds):
+                continue
+            session = sessions.by_id(request.session)
+            if session is None:
+                continue
+            if request.agent is None:
+                dialog_answered(session)
+            # Answered in the terminal at this very moment: nothing is left to decide.
+            with contextlib.suppress(ApprovalNotFoundError):
+                decide(request, allow=True)
 
     approval_changes = ChangeNotifier()
     host_changes = ChangeNotifier()
@@ -1951,16 +1988,27 @@ def create_app(
     async def mirror_to(link: HostLink) -> None:
         settings = SharedSettings.model_validate(read_settings()).model_dump()
         await link.send("PATCH", "api/settings", settings)
-        switches = read_handover_switches()
-        await link.send("PUT", "api/handover", {"auto": switches.auto, "fresh": switches.fresh})
+        handover = read_handover_switches()
+        await link.send("PUT", "api/handover", {"auto": handover.auto, "fresh": handover.fresh})
 
     async def watch_approvals() -> None:
         """The hooks are processes of their own and write the requests as files: the server looks
         at them and tells the pages when the open ones changed."""
-        known = {request.id for request in await asyncio.to_thread(open_requests)}
+
+        def look() -> tuple[set[str], set[str]]:
+            requests = open_requests()
+            answer_by_switch(requests)
+            return {request.id for request in requests}, set(auto_yes_due)
+
+        known: tuple[set[str], set[str]] = (set(), set())
         while True:
             await asyncio.sleep(APPROVAL_CHECK_SECONDS)
-            current = {request.id for request in await asyncio.to_thread(open_requests)}
+            try:
+                current = await asyncio.to_thread(look)
+            except Exception:
+                # An agent may end at this moment; the next look is half a second away.
+                logger.exception("looking for permission requests failed")
+                continue
             if current != known:
                 known = current
                 approval_changes.notify()
@@ -2659,7 +2707,8 @@ def create_app(
             },
             "cache": cache_entry(cache),
             "keep_warm": keep_warm_entry(session),
-            "answers_all": session.id not in answers_summaries,
+            "auto_yes": auto_yes_entry(session),
+            "answers_all": session.id not in switches.summaries,
             # The newest answer looked at, on any device ("" none yet).
             "answers_seen": seen.get(session.id, ""),
             "transcript_version": transcript_version(session),
@@ -2772,7 +2821,8 @@ def create_app(
 
     def approval_entry(request: ApprovalRequest, profile_name: str) -> dict[str, Any]:
         modes = plan_modes(profile_name) if request.plan is not None else []
-        entry = {**asdict(request), "modes": modes}
+        due = auto_yes_due.get(request.id)
+        entry = {**asdict(request), "modes": modes, "auto_yes_at": due}
         # Only when asked for (approval_input): a whole file may be in it, and the list is polled.
         del entry["input"]
         return entry
@@ -3016,10 +3066,10 @@ def create_app(
     def handover_settings() -> dict[str, Any]:
         """Whether handovers are asked for by themselves (and to a fresh session), and from which
         shares of the context."""
-        switches = read_handover_switches()
+        handover = read_handover_switches()
         return {
-            "auto": switches.auto,
-            "fresh": switches.fresh,
+            "auto": handover.auto,
+            "fresh": handover.fresh,
             "advice_percent": config.handover.advice_percent,
             "compact_percent": config.handover.compact_percent,
             "reserve_percent": config.handover.reserve_percent,
@@ -3027,9 +3077,9 @@ def create_app(
 
     @app.put("/api/handover", dependencies=authenticated, status_code=status.HTTP_204_NO_CONTENT)
     def set_handover_switches(body: HandoverSwitchesRequest) -> None:
-        switches = HandoverSwitches(auto=body.auto, fresh=body.fresh)
-        if switches != read_handover_switches():
-            write_handover_switches(switches)
+        handover = HandoverSwitches(auto=body.auto, fresh=body.fresh)
+        if handover != read_handover_switches():
+            write_handover_switches(handover)
             machine_settings_changes.notify()
 
     @app.put(
@@ -3041,10 +3091,40 @@ def create_app(
         if sessions.by_id(session_id) is None:
             raise SessionNotFoundError(session_id)
         if body.enabled:
-            keep_warm_enabled.add(session_id)
+            switches.keep_warm.add(session_id)
         else:
-            keep_warm_enabled.discard(session_id)
+            switches.keep_warm.discard(session_id)
         save_switches()
+
+    @app.put(
+        "/api/sessions/{session_id}/auto-yes",
+        dependencies=authenticated,
+        status_code=status.HTTP_204_NO_CONTENT,
+    )
+    def set_auto_yes(session_id: str, body: AutoYesRequest) -> None:
+        """Whether the agent's permission requests get a yes after a countdown (answer_by_switch),
+        which starts now for those that wait already."""
+        if sessions.by_id(session_id) is None:
+            raise SessionNotFoundError(session_id)
+        if body.enabled:
+            switches.auto_yes.add(session_id)
+        else:
+            switches.auto_yes.discard(session_id)
+        save_switches()
+
+    @app.post(
+        "/api/sessions/{session_id}/approval/{request_id}/hold",
+        dependencies=authenticated,
+        status_code=status.HTTP_204_NO_CONTENT,
+    )
+    def hold_approval(session_id: str, request_id: str) -> None:
+        """Stops the countdown of this one request: it waits for the user."""
+        for request in open_requests():
+            if request.id == request_id and request.session == session_id:
+                hold(request)
+                auto_yes_due.pop(request_id, None)
+                return
+        raise ApprovalNotFoundError(request_id)
 
     @app.put(
         "/api/sessions/{session_id}/answers-mode",
@@ -3056,9 +3136,9 @@ def create_app(
         if sessions.by_id(session_id) is None:
             raise SessionNotFoundError(session_id)
         if body.all_texts:
-            answers_summaries.discard(session_id)
+            switches.summaries.discard(session_id)
         else:
-            answers_summaries.add(session_id)
+            switches.summaries.add(session_id)
         save_switches()
 
     def session_folder(session_id: str) -> Path:

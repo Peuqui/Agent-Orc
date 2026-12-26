@@ -168,6 +168,7 @@ const speechAutoRead = setting('agent-orc-speech-auto-read', false, (stored) => 
 const speechMaxChars = sharedSetting('speech_max_chars')
 /** Keep-warm prompts in a row while an agent of this server rests; then it goes cold. */
 const keepWarmMaxPings = sharedSetting('keep_warm_max_pings')
+const autoYesSeconds = sharedSetting('auto_yes_seconds')
 
 /** Bumped when the extra keys were arranged anew: every open terminal fetches them again (the
  * arrangement itself is kept on the server, for every device). */
@@ -235,5 +236,6 @@ export function useSettings() {
     speechAnnounceName,
     speechAutoRead,
     keepWarmMaxPings,
+    autoYesSeconds,
   }
 }

@@ -6,8 +6,10 @@ import { APPROVAL_ATTRIBUTE } from '../columns'
 import ApprovalActions from './ApprovalActions.vue'
 import ApprovalDetail from './ApprovalDetail.vue'
 import DialogNotice from './DialogNotice.vue'
+import WaitingSince from './WaitingSince.vue'
 import { sessionName, useSessions } from '../composables/useSessions'
 import { useApi } from '../composables/useHostContext'
+import { useToast } from '../composables/useToast'
 import { useHiddenAtOnce } from '../composables/useHiddenAtOnce'
 
 // named: shows whose request it is, with a button that goes to that agent (`open`) to see what it
@@ -20,6 +22,7 @@ const emit = defineEmits<{ open: []; leave: []; fold: [] }>()
 
 const { refresh } = useSessions()
 const api = useApi()
+const toast = useToast()
 
 // What Claude should do instead, typed per request.
 const instead = reactive<Record<string, string>>({})
@@ -32,6 +35,16 @@ const detail = computed(() => shown.value.find((approval) => approval.id === det
 
 async function answer(approval: Approval, decision: ApprovalAnswer): Promise<void> {
   await deal(approval.id, () => api.answerApproval(props.session.id, approval.id, decision))
+  await refresh()
+}
+
+// Its automatic yes is stopped: by the button, or by starting to type what Claude should do instead.
+async function hold(approval: Approval): Promise<void> {
+  try {
+    await api.holdApproval(props.session.id, approval.id)
+  } catch (error) {
+    toast.error(error)
+  }
   await refresh()
 }
 </script>
@@ -75,6 +88,7 @@ async function answer(approval: Approval, decision: ApprovalAnswer): Promise<voi
           <span v-if="approval.description" class="text-highlight-300/70"> · {{ approval.description }}</span>
         </template>
       </span>
+      <WaitingSince :since="approval.asked_at" />
       <!-- A tap shows all of it: here it is cut short. -->
       <button type="button" class="flex flex-col gap-1 rounded bg-sunken/60 px-2 py-1 text-left" @click="detailId = approval.id">
         <span v-if="approval.plan !== null" class="markdown note max-h-72 overflow-hidden" v-html="renderMarkdown(approval.plan, null)" />
@@ -87,6 +101,7 @@ async function answer(approval: Approval, decision: ApprovalAnswer): Promise<voi
         :named="named"
         @answer="(decision) => answer(approval, decision)"
         @open="emit('open')"
+        @hold="hold(approval)"
       />
     </div>
     <!-- At the input (not away from the agent): what the message field below does meanwhile. -->
@@ -101,7 +116,7 @@ async function answer(approval: Approval, decision: ApprovalAnswer): Promise<voi
       :title="`${sessionName(session)} · ${detail.tool}`"
       @close="detailId = null"
     >
-      <ApprovalActions v-model="instead[detail.id]" :approval="detail" @answer="(decision) => answer(detail!, decision)" />
+      <ApprovalActions v-model="instead[detail.id]" :approval="detail" @answer="(decision) => answer(detail!, decision)" @hold="hold(detail!)" />
     </ApprovalDetail>
   </div>
 </template>

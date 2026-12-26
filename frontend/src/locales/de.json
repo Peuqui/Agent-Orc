@@ -597,6 +597,7 @@
     "escape": "Abbrechen"
   },
   "approval": {
+    "waitingSince": "Gefragt {asked} · wartet seit {time}",
     "fieldAnswers": "Auch Text aus dem Feld darunter geht als „Nein, mach stattdessen das“ an Claude.",
     "fieldLocked": "Mehrere Rückfragen offen: an den Karten beantworten, das Feld darunter ist so lange gesperrt.",
     "chip": "{agent} wartet auf deine Freigabe. Tippen zum Aufklappen.",
@@ -676,6 +677,17 @@
     "autoHint": "Claude Code komprimiert den Kontext bei etwa {compact} % selbst, und der Agent sieht nicht, wie voll er ist. Ab {advice} % empfiehlt die Karte eine Übergabe. Eingeschaltet: Sobald weniger als {reserve} % bis dahin übrig sind, tippt Agent-Orc dem Agenten die Bitte um ein Übergabe-Dokument selbst ein, auch mitten in der Arbeit (nicht während einer offenen Freigabe). Ausgeschaltet: Ab {advice} % kommt eine Benachrichtigung, und „Übergabe schreiben lassen“ auf der Karte bittet darum. Einmal je Füllung, erst nach einer Kompression oder einem Neustart wieder; auch wenn kein Gerät offen ist.",
     "fresh": "An frische Sitzung übergeben",
     "freshHint": "Statt nach der Übergabe weiterzuarbeiten und später komprimiert zu werden, schreibt der Agent sie nach .agent-orc/handover.md; ist sie geschrieben, unterbricht Agent-Orc ihn, beginnt mit /clear ein neues Gespräch im selben Ordner und lässt es die Übergabe lesen und weitermachen, vor allem anderen, womit es geweckt wird. Spart die Komprimierung; die Antworten-Ansicht zeigt beide Gespräche. Nur zusammen mit der automatischen Übergabe."
+  },
+  "autoYes": {
+    "countdown": "Automatisch Ja in {time}",
+    "hold": "Countdown stoppen",
+    "seconds": "Automatisches Ja: Wartezeit in Sekunden",
+    "secondsHint": "So lange wartet eine Anfrage auf dich, bevor ein Agent mit eingeschaltetem automatischen Ja sein Ja bekommt. „Countdown stoppen“ auf der Karte oder das Tippen einer Ablehnung stoppt den Ablauf. Gilt für die Agenten auf allen Rechnern.",
+    "label": "autom. Ja",
+    "onHint": "Anfragen dieses Agenten werden nach Ablauf der Wartezeit mit Ja beantwortet. Auf dich warten weiter: Befehle mit {commands}, Rückfragen und Pläne. Klicken schaltet aus.",
+    "offHint": "Anfragen dieses Agenten warten auf dich. Klicken beantwortet sie automatisch mit Ja, außer Befehle mit {commands}, Rückfragen und Pläne.",
+    "switchedOn": "{name}: Anfragen werden jetzt nach Ablauf der Wartezeit automatisch mit Ja beantwortet. Auf dich warten weiter: Befehle mit {commands}, Rückfragen und Pläne.",
+    "switchedOff": "{name}: Anfragen warten wieder auf dich."
   },
   "keepWarm": {
     "label": "warm halten",

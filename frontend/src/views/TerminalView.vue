@@ -14,6 +14,7 @@ import AppIcon from '../components/AppIcon.vue'
 import WithBannerChips from '../components/WithBannerChips.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import CacheAge from '../components/CacheAge.vue'
+import AutoYesToggle from '../components/AutoYesToggle.vue'
 import KeepWarmToggle from '../components/KeepWarmToggle.vue'
 import ContextMeter from '../components/ContextMeter.vue'
 import AgentActions from '../components/AgentActions.vue'
@@ -507,6 +508,7 @@ onBeforeUnmount(() => {
       <!-- Next to the context: how warm its prompt cache is (also in a workspace column without name). -->
       <CacheAge v-if="session?.running" :session="session" compact class="ml-2" />
       <KeepWarmToggle v-if="session?.running" :session="session" compact class="ml-1" />
+      <AutoYesToggle v-if="session?.running" :session="session" compact class="ml-1" />
       <WithBannerChips class="ml-2">
         <h1 class="min-w-0 truncate font-semibold text-highlight-300">{{ ownTab ? name : '' }}</h1>
       </WithBannerChips>
