@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { api, type AnswerText, type Interjection, type SpokenRequest, type Stop, type Turn } from '../api'
+import { api, type AnswerText, type AutoYes, type Interjection, type SpokenRequest, type Stop, type Turn } from '../api'
 import { isUnread, mergeTurns, shownTexts, spokenAs, stoppedUnanswered, uploadMentions } from '../answers'
 import { summaryOf } from '../speechText'
 import { markSeen, seenUntil } from '../composables/useAnswerSeen'
@@ -70,9 +70,14 @@ interface Shown {
   turn: Turn
   /** The agent's texts shown (all of them, or the last), for reading aloud. */
   texts: AnswerText[]
-  /** What is shown below the request in the order it happened: the agent's texts, what the user typed in between
-   * and where it was stopped. */
-  items: (({ kind: 'agent' } & AnswerText) | ({ kind: 'user' } & Interjection) | ({ kind: 'stop' } & Stop))[]
+  /** What is shown below the request in the order it happened: the agent's texts, what the user typed in between,
+   * where it was stopped and what was allowed without the user. */
+  items: (
+    | ({ kind: 'agent' } & AnswerText)
+    | ({ kind: 'user' } & Interjection)
+    | ({ kind: 'stop' } & Stop)
+    | ({ kind: 'autoYes' } & AutoYes)
+  )[]
 }
 
 const shown = computed<Shown[]>(() =>
@@ -82,6 +87,7 @@ const shown = computed<Shown[]>(() =>
       ...texts.map((text) => ({ kind: 'agent' as const, ...text })),
       ...turn.interjections.map((interjection) => ({ kind: 'user' as const, ...interjection })),
       ...turn.stops.map((stop) => ({ kind: 'stop' as const, ...stop })),
+      ...turn.auto_yes.map((given) => ({ kind: 'autoYes' as const, ...given })),
     ]
     // ISO times in the same format compare as text.
     return { turn, texts, items: items.sort((a, b) => a.time.localeCompare(b.time)) }
@@ -177,10 +183,10 @@ async function load(): Promise<void> {
   const first = !loaded.value
   loaded.value = true
   // A request is the reader's own, and so is what the reader typed in between or stopped; the rest are the agent's
-  // answers.
+  // answers, and an automatic yes, which comes in like one.
   const messages = shown.value.flatMap((entry) => [
     { id: entry.turn.id, own: true },
-    ...entry.items.map((item) => ({ id: item.id, own: item.kind !== 'agent' })),
+    ...entry.items.map((item) => ({ id: item.id, own: item.kind === 'user' || item.kind === 'stop' })),
   ])
   const fresh = known === null ? [] : messages.filter((message) => !known?.has(message.id))
   known = new Set(messages.map((message) => message.id))
@@ -208,9 +214,9 @@ watch(
 )
 
 // Loaded again only when the agent wrote to its conversation: the agent list the app polls anyway
-// says so, instead of a request of each view every few seconds.
+// says so, instead of a request of each view every few seconds. Or when it got an automatic yes.
 onMounted(() => void load())
-watch(() => session.value?.transcript_version, () => void load())
+watch([() => session.value?.transcript_version, () => session.value?.auto_yes.last_given], () => void load())
 
 /**
  * Where the pictures of a message are served: those the transcript holds (its entry's pictures)
@@ -353,6 +359,14 @@ function jogToTop(): void {
           <p v-else-if="item.kind === 'stop'" :data-anchor="item.id" class="flex items-center gap-1.5 text-sm" :class="item.by_handover ? 'text-soft' : 'text-highlight-200'">
             <AppIcon name="stop" />{{ $t(item.by_handover ? 'answers.stoppedByHandover' : 'answers.stopped') }} · {{ formatMoment(new Date(item.time), locale) }}
           </p>
+          <!-- Allowed after the countdown, without the user: what, and when. -->
+          <div v-else-if="item.kind === 'autoYes'" :data-anchor="item.id" class="flex items-start gap-1.5 text-sm text-highlight-200">
+            <AppIcon name="check" />
+            <div class="min-w-0 flex-1">
+              <p>{{ $t('autoYes.given', { tool: item.tool }) }} · {{ formatMoment(new Date(item.time), locale) }}</p>
+              <FoldedText class="font-mono text-xs text-soft" :text="item.subject" :lines="USER_LINES" />
+            </div>
+          </div>
           <!-- The red edge of an unread answer changes colours only: the card's own left border turns red
                and an inset shadow widens it, which takes no room. A wider border given back by the padding
                did not always add up under zoom and display scaling, and the text then wrapped differently

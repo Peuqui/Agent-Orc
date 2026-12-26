@@ -166,6 +166,16 @@ export interface Turn {
   texts: AnswerText[]
   interjections: Interjection[]
   stops: Stop[]
+  auto_yes: AutoYes[]
+}
+
+/** A permission request Agent-Orc answered with yes after the countdown, without the user. */
+export interface AutoYes {
+  id: string
+  time: string
+  tool: string
+  /** What was allowed: the command, the file, ... */
+  subject: string
 }
 
 /** The answer was stopped here (Esc). */
@@ -343,7 +353,8 @@ export interface AgentSession {
   /** Keeping the prompt cache or the local model warm (keepwarm.py): whether the profile has it, whether it is on for
    * this agent, and the prompts typed during this rest. */
   /** Permission requests get a yes after a countdown, except shell commands with one of `always_ask`. */
-  auto_yes: { available: boolean; enabled: boolean; always_ask: string[] }
+  /** `last_given`: when the agent last got its yes without the user (ISO, UTC). */
+  auto_yes: { available: boolean; enabled: boolean; always_ask: string[]; last_given: string | null }
   keep_warm: { available: boolean; enabled: boolean; pings: number; max_pings: number }
   /** The answers show every text the agent wrote (the default), not only the summaries. Kept by
    * the server for every device, until the agent's session ends. */

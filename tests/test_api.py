@@ -34,6 +34,7 @@ from agent_orc.approvals import (
     close_request,
     open_request,
     open_requests,
+    read_auto_yes_given,
     wait_for_decision,
 )
 from agent_orc.auth import new_credentials
@@ -4764,6 +4765,10 @@ def test_an_agent_with_the_switch_on_gets_its_yes_after_the_countdown(
         clock.advance(1)
         until(lambda: {r.id for r in open_requests()} == {held.id, delete.id})
         assert wait_for_decision(push.id) == Decision(allow=True)
+        # Said to the user: when and to what, also after a restart of the service.
+        until(lambda: client.get("/api/sessions").json()[0]["auto_yes"]["last_given"] is not None)
+        (given,) = read_auto_yes_given()[session_id]
+        assert (given.id, given.tool, given.subject) == (push.id, "Bash", push.subject)
         # Well past the time: the held one and the listed command still wait.
         clock.advance(3600)
         time.sleep(1)

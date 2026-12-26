@@ -21,6 +21,7 @@ would answer the dialog. A message sent then is the answer itself (api.py).
 An agent whose switch says so (switches.py) gets its yes from the server after a countdown
 (auto_yes_seconds in shared_settings.py), unless the user answers or holds the request first: always
 only this once, never "don't ask again". Commands the config lists, questions and plans still wait.
+Each such yes is kept for the answers view, which says what was allowed without the user.
 
 The answers are those of the terminal: yes (maybe with "don't ask again"), or no with what Claude
 should do instead, or no without a word, which stops Claude as Esc does. Claude's plan approval
@@ -35,6 +36,7 @@ import signal
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -45,6 +47,10 @@ REQUEST_SUFFIX = ".request.json"
 DECISION_SUFFIX = ".decision.json"
 # Marks a request whose automatic yes the user stopped; a file, so a restart does not start it anew.
 HELD_SUFFIX = ".held"
+# What the server said yes to by itself, per agent.
+AUTO_YES_FILE = "auto-yes-given.json"
+# The answers view shows the last requests only; older ones need no keeping.
+MAX_AUTO_YES_KEPT = 200
 # Tool input fields that say what a request is about, in order of preference.
 SUBJECT_FIELDS = ("command", "file_path", "url", "pattern", "path")
 MAX_SUBJECT_CHARS = 500
@@ -168,6 +174,37 @@ def may_answer_itself(request: ApprovalRequest, always_ask: list[str]) -> bool:
     return not any(
         re.search(rf"(?<![\w-]){re.escape(word)}(?![\w-])", command) for word in always_ask
     )
+
+
+@dataclass(frozen=True)
+class AutoYes:
+    """A request the server answered with yes after the countdown."""
+
+    # The request's id.
+    id: str
+    # When it was answered, as Claude writes times (ISO, UTC, milliseconds), which compare as text.
+    time: str
+    tool: str
+    subject: str
+
+
+def auto_yes_to(request: ApprovalRequest) -> AutoYes:
+    now = datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    return AutoYes(request.id, now, request.tool, request.subject)
+
+
+def read_auto_yes_given() -> dict[str, list[AutoYes]]:
+    """Per agent, oldest first; empty before the first."""
+    path = state_dir() / AUTO_YES_FILE
+    if not path.is_file():
+        return {}
+    stored: dict[str, list[dict[str, str]]] = json.loads(path.read_text(encoding="utf-8"))
+    return {session: [AutoYes(**given) for given in entries] for session, entries in stored.items()}
+
+
+def write_auto_yes_given(given: dict[str, list[AutoYes]]) -> None:
+    stored = {session: [asdict(entry) for entry in entries] for session, entries in given.items()}
+    write_atomically(state_dir() / AUTO_YES_FILE, json.dumps(stored))
 
 
 def close_request(request_id: str) -> None:

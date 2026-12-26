@@ -74,6 +74,7 @@ that run Agent-Orc can be shown in the same app, through an SSH tunnel ([Several
   `approvals.always_ask_commands` (`rm` and `ssh` by default), questions with choices and plans
   still wait for you. Only the command's text is checked: Agent-Orc does not see what a script it
   calls does. Every waiting request shows when it was asked and how long the agent has waited.
+  Every automatic yes is listed with its command and time among the answers and in the log.
 - Backends: `agent-orc backend` runs Claude Code on local models (e.g. vLLM or llama-swap) or
   with other providers (e.g. Qwen on Alibaba's DashScope). The start dialog then offers the
   models and their reasoning levels, with a note per model (such as how long it is free to

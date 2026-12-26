@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from agent_orc.approvals import AutoYes
 from agent_orc.history import lines_after, lines_from_end, message_texts, transcript_entry
 
 # Read at most this much of the transcript's end per call (tool results can be large).
@@ -86,6 +87,8 @@ class Turn:
     texts: list[AnswerText] = field(default_factory=list)
     interjections: list[Interjection] = field(default_factory=list)
     stops: list[Stop] = field(default_factory=list)
+    # Permission requests Agent-Orc answered with yes by itself; not in the transcript.
+    auto_yes: list[AutoYes] = field(default_factory=list)
 
 
 def _entry_text(entry: dict[str, Any]) -> str:
@@ -214,6 +217,15 @@ def read_turns(transcript: Path, limit: int, instead_prompt: str | None = None) 
                     )
                 )
     return turns
+
+
+def add_auto_yes(turns: list[Turn], given: list[AutoYes]) -> None:
+    """Puts each yes into the turn that ran when it was given; older ones than the turns are left
+    out."""
+    for entry in given:
+        turn = next((turn for turn in reversed(turns) if turn.time <= entry.time), None)
+        if turn is not None:
+            turn.auto_yes.append(entry)
 
 
 def unanswered_request(transcript: Path) -> str | None:

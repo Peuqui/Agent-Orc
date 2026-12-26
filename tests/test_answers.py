@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 
 from agent_orc.answers import (
+    add_auto_yes,
     interrupted_at,
     read_image,
     read_turns,
@@ -14,6 +15,7 @@ from agent_orc.answers import (
     unanswered_request,
     waiting_messages,
 )
+from agent_orc.approvals import AutoYes
 
 
 def entry(kind: str, uuid: str, content: Any, **extra: Any) -> dict[str, Any]:
@@ -53,6 +55,20 @@ def test_turns_hold_the_texts_of_the_agent_without_thoughts_and_tools(tmp_path: 
     # What a subagent wrote and notices ("<...>") are not the agent's answer.
     assert [t.text for t in turns[1].texts] == ["Antwort zur zweiten Frage."]
     assert turns[0].id == "u1" and turns[0].texts[0].id == "a3"
+
+
+def test_an_automatic_yes_goes_to_the_turn_it_was_given_in(tmp_path: Path) -> None:
+    turns = read_turns(write(tmp_path / "t.jsonl", TRANSCRIPT), limit=10)
+    before, first, second = (
+        AutoYes(name, time, "Bash", "git push")
+        for name, time in [
+            ("before", "2026-10-06T09:59:59.000Z"),
+            ("first", "2026-10-06T10:00:04.500Z"),
+            ("second", "2026-10-06T10:00:30.000Z"),
+        ]
+    )
+    add_auto_yes(turns, [before, first, second])
+    assert [turn.auto_yes for turn in turns] == [[first], [second]]
 
 
 def test_only_the_last_requests_are_read(tmp_path: Path) -> None:

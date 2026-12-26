@@ -681,6 +681,7 @@
   "autoYes": {
     "countdown": "Automatic yes in {time}",
     "hold": "Stop countdown",
+    "given": "Answered yes automatically: {tool}",
     "seconds": "Automatic yes: waiting time in seconds",
     "secondsHint": "How long a request waits for you before an agent with automatic yes switched on gets its yes. “Stop countdown” on the card, or typing a denial, stops the countdown. Applies to the agents on every machine.",
     "label": "auto yes",

@@ -681,6 +681,7 @@
   "autoYes": {
     "countdown": "Automatisch Ja in {time}",
     "hold": "Countdown stoppen",
+    "given": "Automatisch mit Ja beantwortet: {tool}",
     "seconds": "Automatisches Ja: Wartezeit in Sekunden",
     "secondsHint": "So lange wartet eine Anfrage auf dich, bevor ein Agent mit eingeschaltetem automatischen Ja sein Ja bekommt. „Countdown stoppen“ auf der Karte oder das Tippen einer Ablehnung stoppt den Ablauf. Gilt für die Agenten auf allen Rechnern.",
     "label": "autom. Ja",

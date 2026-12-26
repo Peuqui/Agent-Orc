@@ -52,20 +52,25 @@ from agent_orc.answers import (
     UNRECORDED_PREFIXES,
     Interjection,
     Turn,
+    add_auto_yes,
     read_image,
     read_turns,
     unanswered_request,
     waiting_messages,
 )
 from agent_orc.approvals import (
+    MAX_AUTO_YES_KEPT,
     PLAN_MODE,
     ApprovalNotFoundError,
     ApprovalRequest,
     InvalidAnswerError,
+    auto_yes_to,
     decide,
     hold,
     may_answer_itself,
     open_requests,
+    read_auto_yes_given,
+    write_auto_yes_given,
 )
 from agent_orc.attachments import (
     NOTE_FILES_URL,
@@ -1290,6 +1295,7 @@ def create_app(
     handover_progress, early_handovers = handovers.progress, handovers.early
     saved_handovers = handovers.as_json()
     handover_interrupts = read_interrupts()
+    auto_yes_given = read_auto_yes_given()
 
     def save_handovers() -> None:
         """Written only when something changed."""
@@ -1440,6 +1446,8 @@ def create_app(
             "available": profile is not None and profile.permission is not None,
             "enabled": session.id in switches.auto_yes,
             "always_ask": config.approvals.always_ask_commands,
+            # How the answers view learns of a new one: the transcript grows only once the tool ran.
+            "last_given": given[-1].time if (given := auto_yes_given.get(session.id)) else None,
         }
 
     def model_ttl_seconds(command: list[str]) -> int | None:
@@ -1882,6 +1890,12 @@ def create_app(
             # Answered in the terminal at this very moment: nothing is left to decide.
             with contextlib.suppress(ApprovalNotFoundError):
                 decide(request, allow=True)
+                logger.info(
+                    "%s: automatic yes to %s: %s", session.id, request.tool, request.subject
+                )
+                given = [*auto_yes_given.get(session.id, []), auto_yes_to(request)]
+                auto_yes_given[session.id] = given[-MAX_AUTO_YES_KEPT:]
+                write_auto_yes_given(auto_yes_given)
 
     approval_changes = ChangeNotifier()
     host_changes = ChangeNotifier()
@@ -2767,6 +2781,8 @@ def create_app(
         save_handovers()
         if handover_interrupts.pop(started.id, None) is not None:
             write_interrupts(handover_interrupts)
+        if auto_yes_given.pop(started.id, None) is not None:
+            write_auto_yes_given(auto_yes_given)
         if body.workspace is not None:
             assign_workspace(started.id, body.workspace)
         return started
@@ -3249,6 +3265,7 @@ def create_app(
         interrupts = handover_interrupts.get(session_id, [])
         for stop in (stop for turn in found for stop in turn.stops):
             stop.by_handover = stopped_by_handover(stop.time, interrupts)
+        add_auto_yes(found, auto_yes_given.get(session_id, []))
         return [asdict(turn) for turn in found]
 
     def agent_transcripts(session: AgentSession) -> list[Path]:
