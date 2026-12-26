@@ -6,6 +6,7 @@ import { type PermissionSuggestion, suggestionText } from '../permissionSuggesti
 import { APPROVAL_FIRST_ATTRIBUTE } from '../columns'
 import AppIcon from './AppIcon.vue'
 import AutoYesCountdown from './AutoYesCountdown.vue'
+import AutoYesRefused from './AutoYesRefused.vue'
 import { useMachineName } from '../composables/useHostContext'
 
 // The answers to one permission request: on its card and in the dialog showing all of it. named: with a
@@ -50,6 +51,7 @@ const denyLabel = computed(() => {
 
 <template>
   <AutoYesCountdown v-if="approval.auto_yes_at !== null" :at="approval.auto_yes_at" @hold="emit('hold')" />
+  <AutoYesRefused v-else-if="approval.auto_yes_refusal" :refusal="approval.auto_yes_refusal" />
   <div class="flex flex-wrap gap-2">
     <!-- A plan goes ahead in one of the modes the agent may run in, as the terminal offers them. -->
     <template v-if="approval.plan !== null">

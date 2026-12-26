@@ -20,8 +20,9 @@ would answer the dialog. A message sent then is the answer itself (api.py).
 
 An agent whose switch says so (switches.py) gets its yes from the server after a countdown
 (auto_yes_seconds in shared_settings.py), unless the user answers or holds the request first: always
-only this once, never "don't ask again". Commands the config lists, questions and plans still wait.
-Each such yes is kept for the answers view, which says what was allowed without the user.
+only this once, never "don't ask again". Commands the config lists, questions and plans still wait,
+and their card says why. Each such yes is kept for the answers view, which says what was allowed
+without the user.
 
 The answers are those of the terminal: yes (maybe with "don't ask again"), or no with what Claude
 should do instead, or no without a word, which stops Claude as Esc does. Claude's plan approval
@@ -38,7 +39,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from agent_orc.state import state_dir, write_atomically
 
@@ -54,6 +55,8 @@ MAX_AUTO_YES_KEPT = 200
 # Tool input fields that say what a request is about, in order of preference.
 SUBJECT_FIELDS = ("command", "file_path", "url", "pattern", "path")
 MAX_SUBJECT_CHARS = 500
+# How much of its line is shown on each side of a word that makes the user decide.
+PLACE_CHARS = 60
 # Claude's request to leave plan mode; it takes an allowance only with its input handed back.
 PLAN_APPROVAL_TOOL = "ExitPlanMode"
 # Claude's question with answers to choose from: a yes says nothing to it.
@@ -161,19 +164,56 @@ def open_request(session: str, hook: dict[str, Any]) -> ApprovalRequest:
     return request
 
 
-def may_answer_itself(request: ApprovalRequest, always_ask: list[str]) -> bool:
-    """Whether an agent's switch may say yes to this request. Not to a held one, to a question or a
-    plan, whose answer is a choice, and not to a shell command with one of the words `always_ask`
-    anywhere in it (also behind a path, in a chain or in quotes). A word that only looks like the
-    command makes the user decide once too often, never once too seldom."""
-    if request.tool in (QUESTION_TOOL, PLAN_APPROVAL_TOOL) or _held_file(request.id).is_file():
-        return False
+@dataclass(frozen=True)
+class Place:
+    """Where in a command a word stands that makes the user decide, with what surrounds it."""
+
+    before: str
+    word: str
+    after: str
+
+
+@dataclass(frozen=True)
+class AutoYesRefusal:
+    """Why a request waits for the user although its agent's switch says yes."""
+
+    kind: Literal["held", "question", "plan", "command"]
+    # For a command: every place with one of the listed words, in order.
+    places: list[Place] = field(default_factory=list)
+
+
+def _listed_words(command: str, words: list[str]) -> list[Place]:
+    """Every place of one of the words in the command, also behind a path, in a chain or in
+    quotes, with the rest of its line (cut to PLACE_CHARS on each side)."""
+    if not words:
+        return []
+    any_word = "|".join(re.escape(word) for word in words)
+    places = []
+    for found in re.finditer(rf"(?<![\w-])(?:{any_word})(?![\w-])", command):
+        before = command[: found.start()].rpartition("\n")[2].lstrip()
+        after = command[found.end() :].partition("\n")[0].rstrip()
+        if len(before) > PLACE_CHARS:
+            before = "…" + before[-PLACE_CHARS:]
+        if len(after) > PLACE_CHARS:
+            after = after[:PLACE_CHARS] + "…"
+        places.append(Place(before, found.group(), after))
+    return places
+
+
+def auto_yes_refusal(request: ApprovalRequest, always_ask: list[str]) -> AutoYesRefusal | None:
+    """Why an agent's switch may not say yes to this request; None if it may. Not to a held one, to
+    a question or a plan, whose answer is a choice, and not to a shell command with one of the words
+    `always_ask` anywhere in it. A word that only looks like the command makes the user decide once
+    too often, never once too seldom."""
+    if request.tool == QUESTION_TOOL:
+        return AutoYesRefusal("question")
+    if request.tool == PLAN_APPROVAL_TOOL:
+        return AutoYesRefusal("plan")
     command = request.input.get("command")
-    if not isinstance(command, str):
-        return True
-    return not any(
-        re.search(rf"(?<![\w-]){re.escape(word)}(?![\w-])", command) for word in always_ask
-    )
+    places = _listed_words(command, always_ask) if isinstance(command, str) else []
+    if places:
+        return AutoYesRefusal("command", places)
+    return AutoYesRefusal("held") if _held_file(request.id).is_file() else None
 
 
 @dataclass(frozen=True)

@@ -247,6 +247,15 @@ export interface Approval {
   asked_at: number
   /** When it gets its automatic yes, in Unix seconds; null if it waits for the user. */
   auto_yes_at: number | null
+  /** Why it waits for the user although the agent's automatic yes is on; null if it gets it or the switch is off. */
+  auto_yes_refusal: AutoYesRefusal | null
+}
+
+export interface AutoYesRefusal {
+  /** held: the user stopped its countdown. command: it contains words that always wait. */
+  kind: 'held' | 'question' | 'plan' | 'command'
+  /** For a command: where these words stand in it, with the rest of their line. */
+  places: { before: string; word: string; after: string }[]
 }
 
 /** The answer to a request: yes (maybe with a suggestion, a plan with its mode), or no with what to

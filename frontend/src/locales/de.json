@@ -682,6 +682,13 @@
     "countdown": "Automatisch Ja in {time}",
     "hold": "Countdown stoppen",
     "given": "Automatisch mit Ja beantwortet: {tool}",
+    "refused": {
+      "command": "Kein automatisches Ja, weil im Befehl vorkommt: {words}",
+      "question": "Kein automatisches Ja: Bei einer Rückfrage entscheidest du.",
+      "plan": "Kein automatisches Ja: Über einen Plan entscheidest du.",
+      "held": "Kein automatisches Ja: Der Countdown wurde gestoppt.",
+      "more": "und {count} weitere Stellen (Alles anzeigen)"
+    },
     "seconds": "Automatisches Ja: Wartezeit in Sekunden",
     "secondsHint": "So lange wartet eine Anfrage auf dich, bevor ein Agent mit eingeschaltetem automatischen Ja sein Ja bekommt. „Countdown stoppen“ auf der Karte oder das Tippen einer Ablehnung stoppt den Ablauf. Gilt für die Agenten auf allen Rechnern.",
     "label": "autom. Ja",

@@ -11,14 +11,17 @@ import pytest
 from agent_orc.approvals import (
     PLAN_APPROVAL_TOOL,
     ApprovalNotFoundError,
+    AutoYesRefusal,
     Decision,
     InvalidAnswerError,
+    Place,
     approvals_dir,
+    auto_yes_refusal,
     close_request,
     close_turn_requests,
     decide,
+    hold,
     hook_answer,
-    may_answer_itself,
     open_request,
     open_requests,
     subject_of,
@@ -285,12 +288,29 @@ def test_a_request_says_when_it_was_asked() -> None:
 )
 def test_commands_of_the_list_wait_for_the_user(command: str, answered: bool) -> None:
     hook = {"tool_name": "Bash", "tool_input": {"command": command}}
-    assert may_answer_itself(open_request("garden-1", hook), ["rm", "ssh"]) is answered
+    refusal = auto_yes_refusal(open_request("garden-1", hook), ["rm", "ssh"])
+    assert (refusal is None) is answered
 
 
 def test_questions_and_plans_wait_for_the_user_and_other_tools_do_not() -> None:
     question = {"tool_name": "AskUserQuestion", "tool_input": {"questions": []}}
     write = {"tool_name": "Write", "tool_input": {"file_path": "/w/a", "content": "rm a"}}
-    assert not may_answer_itself(open_request("garden-1", question), [])
-    assert not may_answer_itself(open_request("garden-1", PLAN_HOOK_INPUT), [])
-    assert may_answer_itself(open_request("garden-1", write), ["rm"])
+    assert auto_yes_refusal(open_request("garden-1", question), []) == AutoYesRefusal("question")
+    plan = open_request("garden-1", PLAN_HOOK_INPUT)
+    assert auto_yes_refusal(plan, []) == AutoYesRefusal("plan")
+    written = open_request("garden-1", write)
+    assert auto_yes_refusal(written, ["rm"]) is None
+    hold(written)
+    assert auto_yes_refusal(written, ["rm"]) == AutoYesRefusal("held")
+
+
+def test_a_refused_command_names_every_place_that_decided_it() -> None:
+    # The first word stands far behind where the card cuts the command short.
+    command = (
+        "cat >> notes.md <<'E'\n" + "text\n" * 200 + "E\n  rm -f a; ls\n" + "x" * 80 + " ssh b"
+    )
+    hook = {"tool_name": "Bash", "tool_input": {"command": command}}
+    refusal = auto_yes_refusal(open_request("garden-1", hook), ["rm", "ssh"])
+    long_before = "…" + "x" * 59 + " "
+    places = [Place("", "rm", " -f a; ls"), Place(long_before, "ssh", " b")]
+    assert refusal == AutoYesRefusal("command", places)

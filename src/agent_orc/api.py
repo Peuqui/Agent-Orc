@@ -64,10 +64,10 @@ from agent_orc.approvals import (
     ApprovalNotFoundError,
     ApprovalRequest,
     InvalidAnswerError,
+    auto_yes_refusal,
     auto_yes_to,
     decide,
     hold,
-    may_answer_itself,
     open_requests,
     read_auto_yes_given,
     write_auto_yes_given,
@@ -1874,7 +1874,7 @@ def create_app(
             request.id: request
             for request in requests
             if request.session in switches.auto_yes
-            and may_answer_itself(request, config.approvals.always_ask_commands)
+            and auto_yes_refusal(request, config.approvals.always_ask_commands) is None
         }
         for request_id in auto_yes_due.keys() - counting.keys():
             auto_yes_due.pop(request_id, None)
@@ -2838,7 +2838,18 @@ def create_app(
     def approval_entry(request: ApprovalRequest, profile_name: str) -> dict[str, Any]:
         modes = plan_modes(profile_name) if request.plan is not None else []
         due = auto_yes_due.get(request.id)
-        entry = {**asdict(request), "modes": modes, "auto_yes_at": due}
+        # Only with the switch on: without it, every request waits for the user anyway.
+        refusal = (
+            auto_yes_refusal(request, config.approvals.always_ask_commands)
+            if request.session in switches.auto_yes
+            else None
+        )
+        entry = {
+            **asdict(request),
+            "modes": modes,
+            "auto_yes_at": due,
+            "auto_yes_refusal": None if refusal is None else asdict(refusal),
+        }
         # Only when asked for (approval_input): a whole file may be in it, and the list is polled.
         del entry["input"]
         return entry

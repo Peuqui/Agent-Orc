@@ -4758,6 +4758,14 @@ def test_an_agent_with_the_switch_on_gets_its_yes_after_the_countdown(
         assert client.put(f"{url}/auto-yes", json={"enabled": True}).status_code == 204
         until(lambda: due_of(push.id) == clock() + 30 and due_of(held.id) is not None)
         assert due_of(delete.id) is None
+        # The card says why this one waits.
+        refusals = {
+            a["id"]: a["auto_yes_refusal"]
+            for a in client.get("/api/sessions").json()[0]["approvals"]
+        }
+        places = [{"before": "", "word": "rm", "after": " a.txt"}]
+        assert refusals[delete.id] == {"kind": "command", "places": places}
+        assert refusals[push.id] is None
         assert client.post(f"{url}/approval/{held.id}/hold").status_code == 204
         clock.advance(29)
         time.sleep(1)

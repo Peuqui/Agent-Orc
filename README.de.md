@@ -64,6 +64,7 @@ einen SSH-Tunnel ([Mehrere Rechner](#mehrere-rechner)).
   warten weiter Befehle, in denen eines der Wörter aus `approvals.always_ask_commands` vorkommt
   (Voreinstellung `rm` und `ssh`), Rückfragen mit Auswahl und Pläne. Geprüft wird der Befehlstext: Was ein aufgerufenes Skript selbst tut, sieht Agent-Orc
   nicht. Jede wartende Anfrage zeigt, wann sie gestellt wurde und wie lange der Agent schon wartet.
+  Wartet eine Anfrage trotz Schalter auf dich, nennt die Karte den Grund und die Stelle im Befehl.
   Jedes automatische Ja steht mit Befehl und Uhrzeit im Verlauf der Antworten und im Log.
 - Der Freigabe-Modus, in dem ein Agent startet, pro Projekt (Fragen, Bearbeiten, Auto, Planen;
   Voreinstellung Auto). Fragt ein Agent um Erlaubnis, zeigt seine Karte den Befehl mit

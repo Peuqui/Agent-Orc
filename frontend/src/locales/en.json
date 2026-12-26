@@ -682,6 +682,13 @@
     "countdown": "Automatic yes in {time}",
     "hold": "Stop countdown",
     "given": "Answered yes automatically: {tool}",
+    "refused": {
+      "command": "No automatic yes, because the command contains: {words}",
+      "question": "No automatic yes: a question is yours to answer.",
+      "plan": "No automatic yes: a plan is yours to decide.",
+      "held": "No automatic yes: the countdown was stopped.",
+      "more": "and {count} more places (show all)"
+    },
     "seconds": "Automatic yes: waiting time in seconds",
     "secondsHint": "How long a request waits for you before an agent with automatic yes switched on gets its yes. “Stop countdown” on the card, or typing a denial, stops the countdown. Applies to the agents on every machine.",
     "label": "auto yes",
