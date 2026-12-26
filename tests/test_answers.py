@@ -461,3 +461,24 @@ def test_claudes_note_about_a_usage_limit_is_no_request(tmp_path: Path) -> None:
 
     assert [turn.prompt for turn in turns] == ["first request"]
     assert [text.text for text in turns[0].texts] == ["done"]
+
+
+def test_a_conversation_that_begins_with_a_notification_shows_its_answers(tmp_path: Path) -> None:
+    # Seen 26.12.2026: after a handover's /clear a message of another agent woke the fresh session
+    # first; the request to read the handover was then handed to the running answer.
+    notice = "<task-notification>\n<summary>Stop hook feedback</summary>\n</task-notification>"
+    begun = [
+        entry("user", "u1", "<command-name>/clear</command-name>"),
+        entry("user", "u2", notice),
+        delivered("x3", "Lies die Übergabe."),
+        entry("assistant", "a4", [{"type": "text", "text": "Ich lese sie."}]),
+    ]
+    [turn] = read_turns(write(tmp_path / "t.jsonl", begun), limit=5)
+    assert (turn.id, turn.prompt, turn.images) == ("x3", "", 0)
+    assert [i.text for i in turn.interjections] == ["Lies die Übergabe."]
+    assert [t.text for t in turn.texts] == ["Ich lese sie."]
+    # The first request begins a turn of its own, and alone it is all that was asked for.
+    asked = [*begun, entry("user", "u5", "Und jetzt?")]
+    path = write(tmp_path / "a.jsonl", asked)
+    assert [t.prompt for t in read_turns(path, limit=5)] == ["", "Und jetzt?"]
+    assert [t.prompt for t in read_turns(path, limit=1)] == ["Und jetzt?"]

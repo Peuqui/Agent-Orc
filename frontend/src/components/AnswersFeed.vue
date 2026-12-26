@@ -315,7 +315,8 @@ function jogToTop(): void {
       <section v-for="entry in shown" :key="entry.turn.id" class="flex flex-col gap-2">
         <!-- What the user asked: a few lines, more on a click; it stays at the top while its answers scroll (the page's
              colour behind it, as its own is see-through). No padding above the list then: it sticks where it sits. Pictures in it may not fill the list: it scrolls in itself. -->
-        <div :data-pinned="pinQuestion ? '' : undefined" :class="pinQuestion ? 'sticky top-0 z-10 max-h-[30vh] overflow-y-auto bg-page pb-1' : ''">
+        <!-- No request: what a fresh session wrote before its first one (it began with a notification). -->
+        <div v-if="entry.turn.prompt || entry.turn.images" :data-pinned="pinQuestion ? '' : undefined" :class="pinQuestion ? 'sticky top-0 z-10 max-h-[30vh] overflow-y-auto bg-page pb-1' : ''">
         <div :data-anchor="entry.turn.id" class="rounded-lg border-l-4 border-info-600/70 bg-info-900/40 px-3 py-2 text-sm text-soft">
           <FoldedText v-if="uploadMentions(entry.turn.prompt).text" :text="uploadMentions(entry.turn.prompt).text" :lines="USER_LINES" />
           <AnswerImages :urls="pictureUrls(entry.turn.id, entry.turn.prompt, entry.turn.images)" />

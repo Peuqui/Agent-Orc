@@ -76,7 +76,8 @@ class Stop:
 
 @dataclass
 class Turn:
-    """One request of the user and what the agent wrote in answer."""
+    """One request of the user and what the agent wrote in answer. Without a prompt: what a
+    conversation holds before its first request, when something else set the agent to work."""
 
     id: str
     time: str
@@ -172,16 +173,24 @@ def read_turns(transcript: Path, limit: int, instead_prompt: str | None = None) 
     # Typed during an answer and not yet taken, in the order typed (a message with pictures has
     # no text here, it only holds the place).
     waiting: list[dict[str, Any]] = []
+
+    def turn_of(entry: dict[str, Any]) -> Turn:
+        """The turn the entry belongs to. A fresh session after a handover may begin with a
+        notification: the request to read the handover, and what the user types, are then only
+        handed to the running answer, and the conversation has no request at all."""
+        if not turns:
+            turns.append(Turn(entry["uuid"], entry["timestamp"], "", 0))
+        return turns[-1]
+
     for entry in entries:
         if entry["type"] == "queue-operation":
             _queue_operation(entry, waiting)
         elif entry["type"] == "attachment":
             handed = _handed_over(entry)
-            if handed is not None and turns:
-                turns[-1].interjections.append(handed)
+            if handed is not None:
+                turn_of(entry).interjections.append(handed)
         elif _is_stop_mark(entry):
-            if turns:
-                turns[-1].stops.append(Stop(entry["uuid"], entry["timestamp"]))
+            turn_of(entry).stops.append(Stop(entry["uuid"], entry["timestamp"]))
         elif _is_human_message(entry):
             content = entry["message"]["content"]
             images = _prompt_parts(content)[1] if isinstance(content, list) else 0
@@ -190,11 +199,11 @@ def read_turns(transcript: Path, limit: int, instead_prompt: str | None = None) 
             turns.append(Turn(entry["uuid"], entry["timestamp"], prompt, images))
         elif entry["type"] == "user" and instead_prompt is not None:
             answered = _permission_answer(entry, instead_prompt)
-            if turns and answered is not None:
-                turns[-1].interjections.append(answered)
-        elif turns and _entry_text(entry):
+            if answered is not None:
+                turn_of(entry).interjections.append(answered)
+        elif _entry_text(entry):
             text = AnswerText(id=entry["uuid"], time=entry["timestamp"], text=_entry_text(entry))
-            turns[-1].texts.append(text)
+            turn_of(entry).texts.append(text)
     if turns:
         for entry in waiting:
             if _typed_by_user(entry):
