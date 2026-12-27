@@ -894,8 +894,8 @@
   },
   "answers": {
     "title": "Answers",
-    "terminal": "Terminal",
-    "viewHint": "Switch the view: terminal or answers",
+    "showTerminal": "Show the terminal",
+    "showAnswers": "Show the answers",
     "empty": "No answers yet. They appear once the agent has written something.",
     "working": "The agent is still working …",
     "stopped": "Stopped",

@@ -894,8 +894,8 @@
   },
   "answers": {
     "title": "Antworten",
-    "terminal": "Terminal",
-    "viewHint": "Ansicht umschalten: Terminal oder Antworten",
+    "showTerminal": "Terminal zeigen",
+    "showAnswers": "Antworten zeigen",
     "empty": "Noch keine Antworten. Sie erscheinen, sobald der Agent etwas geschrieben hat.",
     "working": "Der Agent arbeitet noch …",
     "stopped": "Abgebrochen",

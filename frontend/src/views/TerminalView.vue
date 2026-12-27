@@ -512,32 +512,19 @@ onBeforeUnmount(() => {
       <WithBannerChips class="ml-2">
         <h1 class="min-w-0 truncate font-semibold text-highlight-300">{{ ownTab ? name : '' }}</h1>
       </WithBannerChips>
-      <!-- The agent's own terminal, or only what it answered (each agent keeps its own choice on this device). -->
-      <div
+      <!-- Lit it shows only what the agent answered, off its own terminal (each agent keeps its own choice on
+           this device). Always the bubble: a changing icon would leave open whether it names the view or the target. -->
+      <button
         v-if="session && !session.terminal"
-        class="flex shrink-0 overflow-hidden rounded-md border border-line-strong"
-        role="group"
-        :title="$t('answers.viewHint')"
+        class="flex size-8 shrink-0 items-center justify-center rounded-md border hover:bg-raised"
+        :class="answersShown ? 'border-highlight-300 bg-raised text-highlight-300' : 'border-line-strong text-dim'"
+        :aria-pressed="answersShown"
+        :aria-label="$t('answers.title')"
+        :title="$t(answersShown ? 'answers.showTerminal' : 'answers.showAnswers')"
+        @click="terminalView = answersShown ? 'terminal' : 'answers'"
       >
-        <button
-          class="flex size-8 items-center justify-center hover:bg-raised"
-          :class="terminalView === 'terminal' ? 'bg-raised text-highlight-300' : 'text-dim'"
-          :aria-label="$t('answers.terminal')"
-          :title="$t('answers.terminal')"
-          @click="terminalView = 'terminal'"
-        >
-          <AppIcon name="agents" class="size-4" />
-        </button>
-        <button
-          class="flex size-8 items-center justify-center hover:bg-raised"
-          :class="terminalView === 'answers' ? 'bg-raised text-highlight-300' : 'text-dim'"
-          :aria-label="$t('answers.title')"
-          :title="$t('answers.title')"
-          @click="terminalView = 'answers'"
-        >
-          <AppIcon name="answers" class="size-4" />
-        </button>
-      </div>
+        <AppIcon name="answers" class="size-4" />
+      </button>
       <!-- The actions: side by side on computers, behind ⋯ on phones so the name has room. -->
       <div ref="actionsMenu" class="relative ml-auto flex items-center">
         <button
