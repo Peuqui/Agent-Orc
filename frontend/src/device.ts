@@ -24,3 +24,11 @@ export const JOG_TRACK_WIDTH_PX = jogTrackWidth(TOUCH_FIRST.matches)
 
 /** Operated by finger: its browser follows the viewport meta tag (viewport.ts). */
 export const TOUCH_DEVICE = window.matchMedia('(pointer: coarse)').matches
+
+/** Whether WebGL2 can draw here: browsers without a graphics driver know the API but give no context. */
+export function webgl2Available(): boolean {
+  const context = document.createElement('canvas').getContext('webgl2')
+  // Browsers keep only a few contexts at a time: the probe gives its own back at once.
+  context?.getExtension('WEBGL_lose_context')?.loseContext()
+  return context !== null
+}

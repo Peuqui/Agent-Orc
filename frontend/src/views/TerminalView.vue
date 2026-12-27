@@ -29,7 +29,7 @@ import { useDismiss } from '../composables/useDismiss'
 import { onLongPress } from '../composables/useLongPress'
 import { registerFileLinks } from '../composables/useFileLinks'
 import { sessionName, useSessions } from '../composables/useSessions'
-import { JOG_TRACK_WIDTH_PX, PHONE_WIDTH, TOUCH_FIRST } from '../device'
+import { JOG_TRACK_WIDTH_PX, PHONE_WIDTH, TOUCH_FIRST, webgl2Available } from '../device'
 import { hexColor } from '../hexColor'
 import { useCopyText } from '../composables/useCopyText'
 import { useToast } from '../composables/useToast'
@@ -442,9 +442,12 @@ onMounted(async () => {
   // frames stay closed with any font and line spacing; the DOM renderer takes them from the
   // font. If the browser takes the graphics context away (driver reset, too many contexts),
   // xterm.js advises dropping the addon: the terminal then draws with its DOM renderer again.
-  const webgl = new WebglAddon()
-  webgl.onContextLoss(() => webgl.dispose())
-  terminal.loadAddon(webgl)
+  // A browser without WebGL2 draws with it from the start: loading the addon there would throw.
+  if (webgl2Available()) {
+    const webgl = new WebglAddon()
+    webgl.onContextLoss(() => webgl.dispose())
+    terminal.loadAddon(webgl)
+  }
   fit.fit()
   resizeObserver.observe(container.value)
   // Capture phase: the notch is resized before xterm.js sees it.
