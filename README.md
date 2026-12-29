@@ -72,8 +72,9 @@ that run Agent-Orc can be shown in the same app, through an SSH tunnel ([Several
   after a visible countdown (30 s by default, in the settings menu), always only this one time; “Stop
   countdown” on the card stops it for that request. Commands containing one of the words in
   `approvals.always_ask_commands` (`rm` and `ssh` by default), questions with choices and plans
-  still wait for you. Only the command's text is checked: Agent-Orc does not see what a script it
-  calls does. Every waiting request shows when it was asked and how long the agent has waited.
+  still wait for you. Only the command's text is checked, without text that `cat > file.md <<'E'`
+  merely writes into a text file (`.md`, `.txt`): Agent-Orc does not see what a script it calls
+  does. Every waiting request shows when it was asked and how long the agent has waited.
   If a request waits for you despite the switch, the card says why and shows the place in the command.
   Every automatic yes is listed with its command and time among the answers and in the log.
 - Backends: `agent-orc backend` runs Claude Code on local models (e.g. vLLM or llama-swap) or

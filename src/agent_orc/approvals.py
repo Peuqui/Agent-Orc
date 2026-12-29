@@ -57,6 +57,19 @@ SUBJECT_FIELDS = ("command", "file_path", "url", "pattern", "path")
 MAX_SUBJECT_CHARS = 500
 # How much of its line is shown on each side of a word that makes the user decide.
 PLACE_CHARS = 60
+# Text that `cat` only writes into a text file: `cat > brief.md <<'E'`, the text, `E`. Nothing in it
+# runs. Narrow on purpose: the delimiter is quoted (else the shell runs `$(...)` in the text), the
+# line holds no other heredoc (its text would come first) and ends with this one.
+WRITTEN_TEXT = re.compile(
+    r"""
+    (?P<line>^(?:(?:(?!<<)[^\n])*(?:;|&&|\|\|))?[ \t]*
+        cat[ \t]*>{1,2}[ \t]*[^\s;|&()<>`]+\.(?:md|txt)["']?[ \t]*
+        <<[ \t]*(?P<quote>["'])(?P<end>\w+)(?P=quote)[ \t]*\n)
+    (?:.*?\n)??
+    (?=(?P=end)(?:\n|\Z))
+    """,
+    re.VERBOSE | re.MULTILINE | re.DOTALL,
+)
 # Claude's request to leave plan mode; it takes an allowance only with its input handed back.
 PLAN_APPROVAL_TOOL = "ExitPlanMode"
 # Claude's question with answers to choose from: a yes says nothing to it.
@@ -203,14 +216,18 @@ def _listed_words(command: str, words: list[str]) -> list[Place]:
 def auto_yes_refusal(request: ApprovalRequest, always_ask: list[str]) -> AutoYesRefusal | None:
     """Why an agent's switch may not say yes to this request; None if it may. Not to a held one, to
     a question or a plan, whose answer is a choice, and not to a shell command with one of the words
-    `always_ask` anywhere in it. A word that only looks like the command makes the user decide once
-    too often, never once too seldom."""
+    `always_ask` in it. Text it only writes into a text file does not count (a brief that says "no
+    rm"); any other word that only looks like the command makes the user decide once too often."""
     if request.tool == QUESTION_TOOL:
         return AutoYesRefusal("question")
     if request.tool == PLAN_APPROVAL_TOOL:
         return AutoYesRefusal("plan")
     command = request.input.get("command")
-    places = _listed_words(command, always_ask) if isinstance(command, str) else []
+    places = (
+        _listed_words(WRITTEN_TEXT.sub(r"\g<line>", command), always_ask)
+        if isinstance(command, str)
+        else []
+    )
     if places:
         return AutoYesRefusal("command", places)
     return AutoYesRefusal("held") if _held_file(request.id).is_file() else None

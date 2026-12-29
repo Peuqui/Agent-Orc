@@ -126,7 +126,8 @@ limit_resume:
 approvals:
   instead_prompt: "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). To tell you how to proceed, the user said:\n{message}"
   # An agent can answer its requests with yes by itself (the check mark with an A at its name). A
-  # command with one of these words in it waits for you all the same, as do questions and plans.
+  # command with one of these words in it waits for you all the same, as do questions and plans;
+  # text it only writes into a text file (cat > brief.md <<'E') does not count.
   always_ask_commands: [rm, ssh]
 
 # Notifications on your devices (switched on per device in the settings menu): an agent finished

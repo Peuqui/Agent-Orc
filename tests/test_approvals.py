@@ -292,6 +292,37 @@ def test_commands_of_the_list_wait_for_the_user(command: str, answered: bool) ->
     assert (refusal is None) is answered
 
 
+BRIEF = "# Brief\n\nLimits: no rm, no ssh.\nrm\n"
+
+
+@pytest.mark.parametrize(
+    ("command", "answered"),
+    [
+        (f"cat > brief.md <<'E'\n{BRIEF}E", True),
+        (f'cd /w; D=/w/d && cat >> $D/brief.txt <<"END"\n{BRIEF}END\nls', True),
+        (f"cat > \"$D/a.md\" <<'E'\n{BRIEF}E\ncat > b.md <<'E'\n{BRIEF}E\n", True),
+        ("cat > a.md <<'E'\nE\nrm a", False),
+        (f"cat > a.md <<'E'\n{BRIEF}E\nrm a", False),
+        (f"rm a; cat > a.md <<'E'\n{BRIEF}E", False),
+        # The shell runs what an unquoted heredoc has in $(...).
+        (f"cat > a.md <<E\n{BRIEF}E", False),
+        # A script, or text another program takes in, may run.
+        (f"cat > a.sh <<'E'\n{BRIEF}E", False),
+        (f"bash <<'E'\n{BRIEF}E", False),
+        (f"cat <<'E' | bash\n{BRIEF}E", False),
+        (f"cat > a.md <<'E' && rm b\n{BRIEF}E", False),
+        ("bash <<'A'; cat > a.md <<'E'\nrm a\nA\ntext\nE", False),
+        # The text ends at its delimiter alone on a line, or is not taken for text at all.
+        ("cat > a.md <<'E'\ntext\nE\nrm a\nE", False),
+        (f"cat > a.md <<'E'\n{BRIEF} E", False),
+    ],
+)
+def test_text_only_written_into_a_text_file_does_not_wait(command: str, answered: bool) -> None:
+    hook = {"tool_name": "Bash", "tool_input": {"command": command}}
+    refusal = auto_yes_refusal(open_request("garden-1", hook), ["rm", "ssh"])
+    assert (refusal is None) is answered
+
+
 def test_questions_and_plans_wait_for_the_user_and_other_tools_do_not() -> None:
     question = {"tool_name": "AskUserQuestion", "tool_input": {"questions": []}}
     write = {"tool_name": "Write", "tool_input": {"file_path": "/w/a", "content": "rm a"}}
